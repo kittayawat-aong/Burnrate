@@ -47,6 +47,11 @@ struct DisplayTab: View {
                     Toggle("Weekly percentage", isOn: $settings.menuBarShowWeekly)
                 }
                 Toggle("Compact on small screens", isOn: $settings.menuBarAutoCompact)
+                Picker("Wi-Fi / LAN icon", selection: $settings.networkIconStyle) {
+                    ForEach(NetworkIconStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
 
                 HStack(spacing: 7) {
                     Image(systemName: "info.circle")

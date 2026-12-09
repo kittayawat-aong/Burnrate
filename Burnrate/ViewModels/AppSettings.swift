@@ -16,6 +16,24 @@ enum MenuBarProvider: String, CaseIterable, Identifiable {
     }
 }
 
+/// Where the Wi-Fi / LAN indicator appears in the menu bar.
+enum NetworkIconStyle: String, CaseIterable, Identifiable {
+    case off
+    /// Appended after Burnrate's usage text (saves menu bar space).
+    case inline
+    /// Its own menu bar icon with a details menu.
+    case separate
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .inline: return "Next to usage"
+        case .separate: return "Separate icon"
+        }
+    }
+}
+
 /// User preferences for what Burnrate displays. Persisted to UserDefaults and
 /// shared across the menu bar, popover, and settings window.
 @MainActor
@@ -38,6 +56,8 @@ final class AppSettings: ObservableObject {
     /// When on, the menu bar shows only the usage percentage on small screens
     /// (see `AppDelegate.isCompactMenuBar`), dropping countdown and weekly.
     @Published var menuBarAutoCompact: Bool { didSet { defaults.set(menuBarAutoCompact, forKey: Keys.menuBarAutoCompact) } }
+    /// Where the Wi-Fi / LAN indicator is shown (or off).
+    @Published var networkIconStyle: NetworkIconStyle { didSet { defaults.set(networkIconStyle.rawValue, forKey: Keys.networkIconStyle) } }
     @Published var menuBarProvider: MenuBarProvider {
         didSet { defaults.set(menuBarProvider.rawValue, forKey: Keys.menuBarProvider) }
     }
@@ -102,6 +122,7 @@ final class AppSettings: ObservableObject {
         menuBarShowCountdown = bool(Keys.menuBarShowCountdown, default: true)
         menuBarShowWeekly = bool(Keys.menuBarShowWeekly, default: false)
         menuBarAutoCompact = bool(Keys.menuBarAutoCompact, default: true)
+        networkIconStyle = NetworkIconStyle(rawValue: store.string(forKey: Keys.networkIconStyle) ?? "") ?? .inline
         menuBarProvider = MenuBarProvider(
             rawValue: store.string(forKey: Keys.menuBarProvider) ?? ""
         ) ?? .claude
@@ -147,6 +168,7 @@ final class AppSettings: ObservableObject {
         static let menuBarShowCountdown = "menuBarShowCountdown"
         static let menuBarShowWeekly = "menuBarShowWeekly"
         static let menuBarProvider = "menuBarProvider"
+        static let networkIconStyle = "networkIconStyle"
         static let menuBarAutoCompact = "menuBarAutoCompact"
         static let popoverShowAccount = "popoverShowAccount"
         static let popoverShowWeekly = "popoverShowWeekly"

@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var resetTimer: Timer?
     private var eventMonitor: Any?
     private var cancellables = Set<AnyCancellable>()
+    /// Present only while the network icon style is `.separate`.
+    private var networkStatusItem: NetworkStatusItemController?
     private var settingsWindow: NSWindow?
 
     /// True while the display is off (manual display sleep, full system
@@ -71,6 +73,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        NetworkMonitorService.shared.objectWillChange
+            .sink { [weak self] in
+                DispatchQueue.main.async { self?.updateStatusItem() }
+            }
+            .store(in: &cancellables)
+        NetworkMonitorService.shared.start()
+
         updateStatusItem()
         poll() // initial fetch (also schedules the next poll)
         startDisplayTimer()
@@ -110,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         MQTTService.shared.disconnect()
         CaffeinateService.shared.stop()
+        NetworkMonitorService.shared.stop()
     }
 
     @objc private func didWakeFromSleep() {
@@ -284,8 +294,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             title.append(segment(" ☕", color: .labelColor))
         }
 
+        if settings.networkIconStyle == .inline {
+            title.append(NSAttributedString(string: " "))
+            title.append(networkIconAttachment(for: NetworkMonitorService.shared.connection))
+        }
+
         button.attributedTitle = title
+        applyNetworkIconStyle()
         button.toolTip = tooltip()
+    }
+
+    /// Creates or removes the separate Wi-Fi / LAN menu bar icon to match
+    /// the current setting.
+    private func applyNetworkIconStyle() {
+        let wantsSeparate = settings.networkIconStyle == .separate
+        if wantsSeparate, networkStatusItem == nil {
+            networkStatusItem = NetworkStatusItemController(
+                onOpenSettings: { [weak self] in self?.openSettings() },
+                onQuit: { NSApp.terminate(nil) }
+            )
+        } else if !wantsSeparate, let existing = networkStatusItem {
+            existing.remove()
+            networkStatusItem = nil
+        }
+    }
+
+    /// Wi-Fi / LAN symbol drawn inline after the usage text. A template image
+    /// takes the menu bar's text color, so it stays legible in light/dark.
+    private func networkIconAttachment(for connection: NetworkConnection) -> NSAttributedString {
+        let image = connection.menuBarImage(pointSize: 12)
+
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        return NSAttributedString(attachment: attachment)
     }
 
     private func segment(_ string: String, color: NSColor) -> NSAttributedString {
