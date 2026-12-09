@@ -35,6 +35,9 @@ final class AppSettings: ObservableObject {
     @Published var menuBarShowSession: Bool { didSet { defaults.set(menuBarShowSession, forKey: Keys.menuBarShowSession) } }
     @Published var menuBarShowCountdown: Bool { didSet { defaults.set(menuBarShowCountdown, forKey: Keys.menuBarShowCountdown) } }
     @Published var menuBarShowWeekly: Bool { didSet { defaults.set(menuBarShowWeekly, forKey: Keys.menuBarShowWeekly) } }
+    /// When on, the menu bar shows only the usage percentage on small screens
+    /// (see `AppDelegate.isCompactMenuBar`), dropping countdown and weekly.
+    @Published var menuBarAutoCompact: Bool { didSet { defaults.set(menuBarAutoCompact, forKey: Keys.menuBarAutoCompact) } }
     @Published var menuBarProvider: MenuBarProvider {
         didSet { defaults.set(menuBarProvider.rawValue, forKey: Keys.menuBarProvider) }
     }
@@ -98,6 +101,7 @@ final class AppSettings: ObservableObject {
         menuBarShowSession = bool(Keys.menuBarShowSession, default: true)
         menuBarShowCountdown = bool(Keys.menuBarShowCountdown, default: true)
         menuBarShowWeekly = bool(Keys.menuBarShowWeekly, default: false)
+        menuBarAutoCompact = bool(Keys.menuBarAutoCompact, default: true)
         menuBarProvider = MenuBarProvider(
             rawValue: store.string(forKey: Keys.menuBarProvider) ?? ""
         ) ?? .claude
@@ -143,6 +147,7 @@ final class AppSettings: ObservableObject {
         static let menuBarShowCountdown = "menuBarShowCountdown"
         static let menuBarShowWeekly = "menuBarShowWeekly"
         static let menuBarProvider = "menuBarProvider"
+        static let menuBarAutoCompact = "menuBarAutoCompact"
         static let popoverShowAccount = "popoverShowAccount"
         static let popoverShowWeekly = "popoverShowWeekly"
         static let popoverShowTokens = "popoverShowTokens"

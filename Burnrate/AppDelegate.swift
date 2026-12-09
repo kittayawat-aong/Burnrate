@@ -75,6 +75,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         poll() // initial fetch (also schedules the next poll)
         startDisplayTimer()
 
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenParametersDidChange),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(didWakeFromSleep),
@@ -111,6 +117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Cancel whatever stale timer remained and fetch immediately.
         pollTimer?.invalidate()
         poll()
+    }
+
+    @objc private func screenParametersDidChange() {
+        updateStatusItem()
     }
 
     @objc private func screensDidSleep() {
@@ -186,8 +196,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Status item rendering
 
+    /// Screens narrower than this (in points) get the compact menu bar.
+    /// MacBook built-in displays are 1280-1728pt wide; external monitors are
+    /// typically 1920pt or more.
+    private static let compactScreenWidth: CGFloat = 1600
+
+    /// True when the status item sits on a small screen and the user has
+    /// auto-compact enabled.
+    private var isCompactMenuBar: Bool {
+        guard settings.menuBarAutoCompact else { return false }
+        guard let screen = statusItem.button?.window?.screen ?? NSScreen.main else { return false }
+        return screen.frame.width < Self.compactScreenWidth
+    }
+
     private func updateStatusItem() {
         guard let button = statusItem.button else { return }
+        let compact = isCompactMenuBar
+        let showsCountdown = settings.menuBarShowCountdown && !compact
+        let showsWeekly = settings.menuBarShowWeekly && !compact
         button.image = providerIcon()
 
         // A leading space gives the flame icon a little breathing room.
@@ -200,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if settings.menuBarShowSession {
                 title.append(segment("\(Int(session.utilization))%", color: UsageColor.nsColor(for: session.utilization)))
             }
-            if settings.menuBarShowCountdown, let resetsAt = session.resetsAt {
+            if showsCountdown, let resetsAt = session.resetsAt {
                 let prefix = settings.menuBarShowSession ? " · " : ""
                 title.append(segment(prefix + TimeFormatter.compactCountdown(to: resetsAt), color: .secondaryLabelColor))
             }
@@ -208,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if settings.menuBarProvider == .claude,
            settings.claudeEnabled,
-           settings.menuBarShowWeekly,
+           showsWeekly,
            let weekly = viewModel.effectiveWeekly {
             if title.length > 1 { title.append(NSAttributedString(string: "  ")) }
             title.append(segment("📅", color: .secondaryLabelColor))
@@ -222,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if settings.menuBarShowSession {
                 title.append(segment("\(Int(codex.period.utilization))%", color: UsageColor.nsColor(for: codex.period.utilization)))
             }
-            if settings.menuBarShowCountdown, let resetsAt = codex.period.resetsAt {
+            if showsCountdown, let resetsAt = codex.period.resetsAt {
                 let prefix = settings.menuBarShowSession ? " · " : ""
                 title.append(segment(prefix + TimeFormatter.compactCountdown(to: resetsAt), color: .secondaryLabelColor))
             }
@@ -236,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if settings.menuBarShowSession {
                 title.append(segment("\(Int(glm.period.utilization))%", color: UsageColor.nsColor(for: glm.period.utilization)))
             }
-            if settings.menuBarShowCountdown, let resetsAt = glm.period.resetsAt {
+            if showsCountdown, let resetsAt = glm.period.resetsAt {
                 let prefix = settings.menuBarShowSession ? " · " : ""
                 title.append(segment(prefix + TimeFormatter.compactCountdown(to: resetsAt), color: .secondaryLabelColor))
             }

@@ -46,6 +46,7 @@ struct DisplayTab: View {
                 if settings.menuBarProvider == .claude {
                     Toggle("Weekly percentage", isOn: $settings.menuBarShowWeekly)
                 }
+                Toggle("Compact on small screens", isOn: $settings.menuBarAutoCompact)
 
                 HStack(spacing: 7) {
                     Image(systemName: "info.circle")
@@ -56,7 +57,7 @@ struct DisplayTab: View {
             } header: {
                 Text("Menu bar")
             } footer: {
-                captionFooter("Only one provider is shown so the menu bar stays compact. Its icon changes with your selection; the popover still shows every enabled source.")
+                captionFooter("Only one provider is shown so the menu bar stays compact. Its icon changes with your selection; the popover still shows every enabled source. Compact mode shows just the usage percentage on screens narrower than 1600 points, such as a MacBook’s built-in display.")
             }
 
             Section("Show in the popover") {
