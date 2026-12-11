@@ -109,13 +109,21 @@ final class UsageViewModel: ObservableObject {
     private var isAwaitingRelogin = false
     private var expiredItemDate: Date?
 
+    // Automatic token renewal is attempted at most once per interval, so a
+    // failing CLI (offline, logged out) can't be run on every poll.
+    private var lastRenewalAttempt: Date?
+    private static let renewalRetryInterval: TimeInterval = 60 * 60
+
     func refresh() async -> RefreshOutcome {
         if isAwaitingRelogin {
-            guard !Self.sameItemDate(KeychainService.itemModificationDate(), expiredItemDate) else {
+            let itemUnchanged = Self.sameItemDate(KeychainService.itemModificationDate(), expiredItemDate)
+            guard !itemUnchanged || canAttemptRenewal else {
                 LogService.shared.log(.debug, .polling, "Still awaiting re-login — Keychain item unchanged, skipping fetch")
                 return .tokenExpired
             }
-            LogService.shared.log(.info, .polling, "Keychain item changed since token expired — resuming fetches")
+            LogService.shared.log(.info, .polling, itemUnchanged
+                ? "Token still expired — trying to renew it again"
+                : "Keychain item changed since token expired — resuming fetches")
             isAwaitingRelogin = false
             expiredItemDate = nil
         }
@@ -151,6 +159,10 @@ final class UsageViewModel: ObservableObject {
                     // falls through to the generic catch, still without
                     // having burned an API request.
                     LogService.shared.log(.warning, .keychain, "Cached token is past its expiry but the Keychain item has changed — retrying with a live read")
+                    credentials = try KeychainService.retryLiveRead()
+                    source = .live
+                }
+                if credentials.isExpired, canAttemptRenewal, await renewToken() {
                     credentials = try KeychainService.retryLiveRead()
                     source = .live
                 }
@@ -295,6 +307,29 @@ final class UsageViewModel: ObservableObject {
 
     private func notifyUpdate() {
         onUpdate?()
+    }
+
+    private var canAttemptRenewal: Bool {
+        guard AppSettings.shared.claudeAutoRenewToken else { return false }
+        guard let lastRenewalAttempt else { return true }
+        return Date().timeIntervalSince(lastRenewalAttempt) >= Self.renewalRetryInterval
+    }
+
+    /// Has the Claude Code CLI renew its own token. Returns false (and logs
+    /// why) if that failed, leaving the "token expired" message in place.
+    private func renewToken() async -> Bool {
+        // Recorded before awaiting so an overlapping poll doesn't start a
+        // second CLI run.
+        lastRenewalAttempt = Date()
+        LogService.shared.log(.info, .polling, "Token expired — asking Claude Code to renew it")
+        do {
+            try await ClaudeTokenRenewalService.renew()
+            LogService.shared.log(.info, .polling, "Claude Code renewed the token")
+            return true
+        } catch {
+            LogService.shared.log(.error, .polling, "Token renewal failed: \(error.localizedDescription)")
+            return false
+        }
     }
 
     /// Fetches usage, retrying once on a 401 when the rejection is plausibly

@@ -31,6 +31,12 @@ struct GeneralTab: View {
             }
 
             Section {
+                Toggle("Renew Claude token automatically", isOn: $settings.claudeAutoRenewToken)
+            } footer: {
+                captionFooter("When the token expires (about every 8 hours), Burnrate runs Claude Code once with a tiny request so it renews itself. Uses a very small amount of quota and may start a new 5-hour session.")
+            }
+
+            Section {
                 Toggle("Include Co-Authored-By in commits", isOn: $claudeSettings.includeCoAuthoredBy)
             } footer: {
                 captionFooter("Adds a \"Co-Authored-By: Claude\" line to git commits made by Claude Code. Writes to ~/.claude/settings.json.")

@@ -68,6 +68,8 @@ final class AppSettings: ObservableObject {
     @Published var popoverShowTokens: Bool { didSet { defaults.set(popoverShowTokens, forKey: Keys.popoverShowTokens) } }
 
     // Notifications
+    /// When Claude Code's token expires, run the CLI once to renew it.
+    @Published var claudeAutoRenewToken: Bool { didSet { defaults.set(claudeAutoRenewToken, forKey: Keys.claudeAutoRenewToken) } }
     @Published var notifyEnabled: Bool { didSet { defaults.set(notifyEnabled, forKey: Keys.notifyEnabled) } }
     @Published var notifyThreshold: Double { didSet { defaults.set(notifyThreshold, forKey: Keys.notifyThreshold) } }
 
@@ -129,6 +131,7 @@ final class AppSettings: ObservableObject {
         popoverShowAccount = bool(Keys.popoverShowAccount, default: true)
         popoverShowWeekly = bool(Keys.popoverShowWeekly, default: true)
         popoverShowTokens = bool(Keys.popoverShowTokens, default: true)
+        claudeAutoRenewToken = bool(Keys.claudeAutoRenewToken, default: true)
         notifyEnabled = bool(Keys.notifyEnabled, default: true)
         notifyThreshold = double(Keys.notifyThreshold, default: 80)
         pollIntervalMinutes = int(Keys.pollIntervalMinutes, default: 5)
@@ -173,6 +176,7 @@ final class AppSettings: ObservableObject {
         static let popoverShowAccount = "popoverShowAccount"
         static let popoverShowWeekly = "popoverShowWeekly"
         static let popoverShowTokens = "popoverShowTokens"
+        static let claudeAutoRenewToken = "claudeAutoRenewToken"
         static let notifyEnabled = "notifyEnabled"
         static let notifyThreshold = "notifyThreshold"
         static let pollIntervalMinutes = "pollIntervalMinutes"

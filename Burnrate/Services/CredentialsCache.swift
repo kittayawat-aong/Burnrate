@@ -67,8 +67,13 @@ enum CredentialsCache {
         }
 
         LogService.shared.log(.debug, .keychain, "Cache hit (\"\(service)\")")
+        // expiresAt must be restored: `isExpired` is how the refresh path
+        // knows to skip a doomed request and show the "token expired,
+        // refreshes when Claude Code next runs" message instead of sending
+        // the stale token, taking a 401, and reporting a false "login expired".
         return OAuthCredentials(
             accessToken: stored.accessToken,
+            expiresAt: stored.expiresAt,
             sourceModificationDate: stored.sourceModificationDate
         )
     }
