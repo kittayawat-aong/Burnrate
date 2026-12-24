@@ -23,13 +23,13 @@ open /Applications/Burnrate.app
 ## Toolchain quirks (easy to get wrong)
 
 - **Default actor isolation is MainActor** (`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES` in `project.pbxproj`). New types/functions are MainActor unless explicitly marked `nonisolated`. Services called from background contexts (e.g. `LogService.log`) must opt out explicitly — see `LogService` for the pattern.
-- Deployment target is macOS 15.7 (README's "macOS 13" is stale); sandbox is intentionally disabled (see below).
+- Deployment target is macOS 15.7; sandbox is intentionally disabled (see below).
 - One SPM dependency only: Alamofire (`UsageAPIService`, `GLMUsageService`). Do not add network calls through other means.
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 54) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
-- `MARKETING_VERSION` (currently 1.0.14) — user-controlled; do not bump unless asked.
+- `CURRENT_PROJECT_VERSION` (build number, currently 55) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `MARKETING_VERSION` (currently 1.0.15) — user-controlled; do not bump unless asked.
 
 ## Architecture
 
