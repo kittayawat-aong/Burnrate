@@ -212,7 +212,6 @@ final class UsageViewModel: ObservableObject {
             }
 
             runThresholdCheck()
-            WebhookService.send(session: usage.session, weekly: usage.weekly, tokens: tokenSummary)
             LogService.shared.log(.info, .polling, "Refresh succeeded (\(credentialNote) credentials) — session \(Int(usage.session.utilization))%, weekly \(Int(usage.weekly.utilization))%")
             return .success
         } catch UsageAPIError.rateLimited(let retryAfter) {

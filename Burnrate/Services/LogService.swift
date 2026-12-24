@@ -3,7 +3,7 @@ import Combine
 import OSLog
 
 /// In-app activity log: records every API call and other notable action
-/// (keychain reads, webhook sends, notifications, settings writes, polling
+/// (keychain reads, notifications, settings writes, polling
 /// lifecycle) so the user can see what Burnrate has been doing. Mirrors to
 /// Console.app via os.Logger and persists to one file per calendar day at
 /// ~/Library/Logs/Burnrate/burnrate-YYYY-MM-DD.log so history survives

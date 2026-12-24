@@ -24,11 +24,11 @@ open /Applications/Burnrate.app
 
 - **Default actor isolation is MainActor** (`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES` in `project.pbxproj`). New types/functions are MainActor unless explicitly marked `nonisolated`. Services called from background contexts (e.g. `LogService.log`) must opt out explicitly — see `LogService` for the pattern.
 - Deployment target is macOS 15.7 (README's "macOS 13" is stale); sandbox is intentionally disabled (see below).
-- Two SPM dependencies only: Alamofire (`UsageAPIService`, `WebhookService`) and MQTTNIO (`MQTTService`). Do not add network calls through other means.
+- One SPM dependency only: Alamofire (`UsageAPIService`, `GLMUsageService`). Do not add network calls through other means.
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 47) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 48) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.14) — user-controlled; do not bump unless asked.
 
 ## Architecture
@@ -50,17 +50,15 @@ Burnrate/
 │   ├── GLMUsageCache.swift      # last-known-good GLM snapshot
 │   ├── AccountService.swift     # parses ~/.claude.json
 │   ├── JournalService.swift     # parses ~/.claude/projects/**/*.jsonl for today's tokens
-│   ├── ClaudeSettingsService.swift # reads AND writes ~/.claude/settings.json (autoMode config)
-│   ├── MQTTService.swift        # persistent MQTTNIO client, auto-reconnect, subscribes to one topic
+│   ├── ClaudeSettingsService.swift # reads AND writes ~/.claude/settings.json (co-authored-by toggle)
 │   ├── CaffeinateService.swift  # keep-awake via IOKit power assertion (no caffeinate subprocess)
 │   ├── LogService.swift         # in-app activity log → os.Logger + ~/Library/Logs/Burnrate/ daily files
 │   ├── NotificationService.swift
-│   ├── WebhookService.swift     # POSTs usage JSON after each successful fetch
 │   └── UsageCache.swift         # UserDefaults persistence of last successful fetch
 ├── ViewModels/                  # UsageViewModel (refresh, notifications), AppSettings (UserDefaults-backed singleton)
 ├── Views/
 │   ├── UsagePopover.swift + Popover/   # popover split into +Header/+UsageSection/+Tokens/+Footer extensions
-│   └── SettingsView.swift + Settings/  # sidebar window: General, Display, Notifications, Webhook, MQTT, Advanced, Auto Mode, Logs, About
+│   └── SettingsView.swift + Settings/  # sidebar window: General, Display, Notifications, Advanced, Logs, About
 └── Utilities/                   # TimeFormatter, UsageColor, LaunchAtLogin
 ```
 
@@ -70,7 +68,6 @@ Burnrate/
 - **401 handling**: decided by the live `/usage` response, never by locally computed `expiresAt` — cache-sourced credentials may be stale, so `UsageViewModel.refresh()` retries with a live Keychain read before declaring re-login needed. A token past its own `expiresAt` skips the network call entirely.
 - **Polling** (`AppDelegate.poll()`): refreshes enabled providers concurrently, then reschedules — normal interval from settings, or 10-minute backoff on Claude HTTP 429 (honor `Retry-After` when present). Arms a one-shot `resetTimer` for the soonest reset. Polls are skipped while the display is asleep (`CGDisplayIsAsleep`) and run once on wake.
 - **Codex app server**: `CodexUsageService` keeps stdin open until both async response IDs arrive — app-server treats EOF as shutdown. Burnrate never reads `~/.codex/auth.json`.
-- **MQTT lifecycle** (`MQTTService`): persistent connection with 5s-delay reconnect; MQTTNIO clients own an event loop and must be `shutdown()` even when the broker closes the connection — retain the client until shutdown finishes. Incoming messages currently only get logged. The MQTT password is stored in UserDefaults plaintext by explicit user choice (avoids Keychain prompts with local brokers) — don't "fix" this to Keychain.
 - **Debug simulation**: `AppSettings.debugSimulate` overrides displayed values via `UsageViewModel.effectiveSession`/`effectiveWeekly` — always render through `effective*`, never `session`/`weekly`.
 - **Menu bar provider**: `AppSettings.menuBarProvider` selects exactly one compact status display (Claude, ChatGPT/Codex, or GLM). Never append multiple providers to the status title.
 - **GLM (z.ai)**: `GLMUsageService` borrows the coding-plan API key read-only from `~/.local/share/opencode/auth.json` (provider ids `zai-coding-plan`, `zai`, …; never written back). The monitor API expects the raw key in `Authorization` — no `Bearer` prefix. Limit windows are encoded as `unit` (3 = hours, 6 = months) + `number`; limits are sorted soonest-reset first so `glmLimits.first` is the session window (same convention as Codex). Off by default (`glmEnabled`) since most installs have no opencode z.ai entry.
@@ -83,6 +80,6 @@ Burnrate/
 2. `GET https://api.anthropic.com/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`) → session (5h) + weekly (7d) utilization. Undocumented endpoint — `UsageResponse` parsing is intentionally defensive about field names/shapes.
 3. `~/.claude/projects/**/*.jsonl` → per-line `message.usage` tokens, summed for today (`JournalService`).
 4. `~/.claude.json` → account email/plan (`AccountService`).
-5. `~/.claude/settings.json` → read **and written** for Claude Code settings toggles incl. `autoMode` (`ClaudeSettingsService`, Auto Mode tab).
+5. `~/.claude/settings.json` → read **and written** for the co-authored-by toggle (`ClaudeSettingsService`, General tab). Every other key in the file, incl. `autoMode`, must be preserved on write.
 6. Local `codex app-server --stdio` → Codex account, plan, usage windows, resets.
 7. `~/.local/share/opencode/auth.json` → z.ai GLM Coding Plan key, then `GET https://api.z.ai/api/monitor/usage/quota/limit` (+ `model-usage` for 24h token totals per model) → credit windows (5h + monthly), plan level, resets. Undocumented monitor API.

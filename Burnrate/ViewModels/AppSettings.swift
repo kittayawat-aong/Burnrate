@@ -79,19 +79,6 @@ final class AppSettings: ObservableObject {
     // Time format
     @Published var use24HourClock: Bool { didSet { defaults.set(use24HourClock, forKey: Keys.use24HourClock) } }
 
-    // Webhook
-    @Published var webhookEnabled: Bool { didSet { defaults.set(webhookEnabled, forKey: Keys.webhookEnabled) } }
-    @Published var webhookURL: String { didSet { defaults.set(webhookURL, forKey: Keys.webhookURL) } }
-
-    // MQTT
-    @Published var mqttEnabled: Bool { didSet { defaults.set(mqttEnabled, forKey: Keys.mqttEnabled) } }
-    @Published var mqttHost: String { didSet { defaults.set(mqttHost, forKey: Keys.mqttHost) } }
-    @Published var mqttUsername: String { didSet { defaults.set(mqttUsername, forKey: Keys.mqttUsername) } }
-    @Published var mqttTopic: String { didSet { defaults.set(mqttTopic, forKey: Keys.mqttTopic) } }
-    /// Stored as plain text by user choice, to avoid Keychain authorization
-    /// prompts while using a local MQTT broker.
-    @Published var mqttPassword: String { didSet { defaults.set(mqttPassword, forKey: Keys.mqttPassword) } }
-
     // Keep awake
     @Published var caffeinateMode: CaffeinateMode {
         didSet {
@@ -136,31 +123,26 @@ final class AppSettings: ObservableObject {
         notifyThreshold = double(Keys.notifyThreshold, default: 80)
         pollIntervalMinutes = int(Keys.pollIntervalMinutes, default: 5)
         use24HourClock = bool(Keys.use24HourClock, default: false)
-        webhookEnabled = bool(Keys.webhookEnabled, default: false)
-        webhookURL = store.string(forKey: Keys.webhookURL) ?? ""
-        let mqttHostValue = store.string(forKey: Keys.mqttHost) ?? ""
-        let mqttUsernameValue = store.string(forKey: Keys.mqttUsername) ?? ""
-        let mqttTopicValue = store.string(forKey: Keys.mqttTopic) ?? ""
-        mqttHost = mqttHostValue
-        mqttUsername = mqttUsernameValue
-        mqttTopic = mqttTopicValue
-        mqttPassword = store.string(forKey: Keys.mqttPassword) ?? ""
-        // Versions before persistent MQTT saved mqttEnabled as false while
-        // only offering a one-shot connection test. Enable existing broker
-        // configurations once; afterward the user's toggle always wins.
-        if !bool(Keys.mqttPersistentMigrationComplete, default: false) {
-            mqttEnabled = !mqttHostValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && !mqttTopicValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            store.set(true, forKey: Keys.mqttPersistentMigrationComplete)
-        } else {
-            mqttEnabled = bool(Keys.mqttEnabled, default: true)
-        }
         caffeinateMode = CaffeinateMode(
             rawValue: store.string(forKey: Keys.caffeinateMode) ?? ""
         ) ?? .system
         debugSimulate = bool(Keys.debugSimulate, default: false)
         debugSessionPercent = double(Keys.debugSessionPercent, default: 40)
         debugWeeklyPercent = double(Keys.debugWeeklyPercent, default: 15)
+        Self.removeRetiredKeys(from: store)
+    }
+
+    /// Webhook and MQTT were removed in build 48. Their saved values included
+    /// a plain-text broker password, so they are deleted rather than left behind.
+    private static func removeRetiredKeys(from store: UserDefaults) {
+        let retiredKeys = [
+            "webhookEnabled", "webhookURL",
+            "mqttEnabled", "mqttHost", "mqttUsername", "mqttTopic", "mqttPassword",
+            "mqttPersistentMigrationComplete"
+        ]
+        for key in retiredKeys {
+            store.removeObject(forKey: key)
+        }
     }
 
     private enum Keys {
@@ -181,14 +163,6 @@ final class AppSettings: ObservableObject {
         static let notifyThreshold = "notifyThreshold"
         static let pollIntervalMinutes = "pollIntervalMinutes"
         static let use24HourClock = "use24HourClock"
-        static let webhookEnabled = "webhookEnabled"
-        static let webhookURL = "webhookURL"
-        static let mqttHost = "mqttHost"
-        static let mqttEnabled = "mqttEnabled"
-        static let mqttUsername = "mqttUsername"
-        static let mqttTopic = "mqttTopic"
-        static let mqttPassword = "mqttPassword"
-        static let mqttPersistentMigrationComplete = "mqttPersistentMigrationComplete"
         static let caffeinateMode = "caffeinateMode"
         static let debugSimulate = "debugSimulate"
         static let debugSessionPercent = "debugSessionPercent"
