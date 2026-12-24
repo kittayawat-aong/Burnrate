@@ -28,7 +28,7 @@ open /Applications/Burnrate.app
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 46) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 47) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.14) — user-controlled; do not bump unless asked.
 
 ## Architecture

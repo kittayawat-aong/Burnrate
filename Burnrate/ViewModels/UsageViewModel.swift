@@ -112,6 +112,9 @@ final class UsageViewModel: ObservableObject {
     // Automatic token renewal is attempted at most once per interval, so a
     // failing CLI (offline, logged out) can't be run on every poll.
     private var lastRenewalAttempt: Date?
+    // Set when the CLI says the login itself is past its hard time limit:
+    // renewing is pointless until the user signs in again (Keychain item changes).
+    private var loginNeedsReauth = false
     private static let renewalRetryInterval: TimeInterval = 60 * 60
 
     func refresh() async -> RefreshOutcome {
@@ -126,6 +129,7 @@ final class UsageViewModel: ObservableObject {
                 : "Keychain item changed since token expired — resuming fetches")
             isAwaitingRelogin = false
             expiredItemDate = nil
+            if !itemUnchanged { loginNeedsReauth = false }
         }
 
         LogService.shared.log(.info, .polling, "Refresh started")
@@ -168,7 +172,9 @@ final class UsageViewModel: ObservableObject {
                 }
                 if credentials.isExpired {
                     LogService.shared.log(.warning, .polling, "Token expired \(Self.describeAge(of: credentials.expiresAt)) and the Keychain has nothing newer — skipping fetch until Claude Code refreshes it")
-                    errorMessage = "Claude token expired\nIt refreshes automatically the next time Claude Code runs — Burnrate will pick it up."
+                    errorMessage = loginNeedsReauth
+                        ? "Claude Code login expired\nRun “claude auth login” in Terminal to sign in again — Burnrate will pick it up automatically."
+                        : "Claude token expired\nIt refreshes automatically the next time Claude Code runs — Burnrate will pick it up."
                     isAwaitingRelogin = true
                     expiredItemDate = KeychainService.itemModificationDate()
                     return .tokenExpired
@@ -310,7 +316,7 @@ final class UsageViewModel: ObservableObject {
     }
 
     private var canAttemptRenewal: Bool {
-        guard AppSettings.shared.claudeAutoRenewToken else { return false }
+        guard AppSettings.shared.claudeAutoRenewToken, !loginNeedsReauth else { return false }
         guard let lastRenewalAttempt else { return true }
         return Date().timeIntervalSince(lastRenewalAttempt) >= Self.renewalRetryInterval
     }
@@ -327,6 +333,7 @@ final class UsageViewModel: ObservableObject {
             LogService.shared.log(.info, .polling, "Claude Code renewed the token")
             return true
         } catch {
+            if case ClaudeTokenRenewalError.loginExpired = error { loginNeedsReauth = true }
             LogService.shared.log(.error, .polling, "Token renewal failed: \(error.localizedDescription)")
             return false
         }
