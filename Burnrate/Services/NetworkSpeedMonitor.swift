@@ -1,8 +1,9 @@
 import Foundation
 import Combine
 
-/// Samples the active interface's byte counters once a second while the
-/// network card is open, and keeps the last minute for its graph.
+/// Samples the active interface's byte counters once a second for as long as
+/// the network icon is shown, and keeps the last minute, so the card has a
+/// full graph the moment it opens.
 final class NetworkSpeedMonitor: ObservableObject {
     struct Sample: Identifiable {
         let id: Int
@@ -12,6 +13,9 @@ final class NetworkSpeedMonitor: ObservableObject {
     }
 
     static let historyLength = 60
+    /// A longer pause means the Mac slept, so the old samples no longer
+    /// belong on a graph of the last minute.
+    private static let longestGap: TimeInterval = 5
 
     @Published private(set) var samples: [Sample] = []
     @Published private(set) var ipAddress: String?
@@ -36,6 +40,8 @@ final class NetworkSpeedMonitor: ObservableObject {
                 self?.takeSample()
             }
         }
+        // Lets macOS group the wake-ups to save power.
+        timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -55,7 +61,8 @@ final class NetworkSpeedMonitor: ObservableObject {
             previous = nil
             return
         }
-        ipAddress = NetworkMonitorService.ipv4Address(of: name)
+        let address = NetworkMonitorService.ipv4Address(of: name)
+        if address != ipAddress { ipAddress = address }
 
         let now = Date()
         defer { previous = (now, name, counters) }
@@ -69,6 +76,10 @@ final class NetworkSpeedMonitor: ObservableObject {
         }
         let elapsed = now.timeIntervalSince(previous.date)
         guard elapsed > 0 else { return }
+        guard elapsed < Self.longestGap else {
+            samples = []
+            return
+        }
 
         // Wrapping subtraction handles the 32-bit counters rolling over.
         let downloaded = Double(counters.received &- previous.counters.received)

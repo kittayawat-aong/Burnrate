@@ -9,7 +9,7 @@ final class PopoverPresenter: NSObject, NSPopoverDelegate {
     private let onClose: () -> Void
     private var eventMonitor: Any?
 
-    init<Content: View>(content: Content, onOpen: @escaping () -> Void, onClose: @escaping () -> Void) {
+    init<Content: View>(content: Content, onOpen: @escaping () -> Void = {}, onClose: @escaping () -> Void = {}) {
         self.onOpen = onOpen
         self.onClose = onClose
         super.init()

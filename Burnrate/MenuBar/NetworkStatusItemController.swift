@@ -2,7 +2,8 @@ import AppKit
 import Combine
 
 /// A separate menu bar icon showing the current connection (Wi-Fi or LAN).
-/// Clicking it opens the network card. Speed is only sampled while it is open.
+/// Clicking it opens the network card. Speed is sampled the whole time the
+/// icon is shown, so the card's graph is ready when it opens.
 final class NetworkStatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let network = NetworkMonitorService.shared
@@ -23,6 +24,7 @@ final class NetworkStatusItemController: NSObject {
         statusItem.button?.action = #selector(toggleCard)
         presenter = makePresenter()
         refreshIcon()
+        speed.start()
 
         cancellable = network.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { self?.refreshIcon() }
@@ -45,11 +47,7 @@ final class NetworkStatusItemController: NSObject {
             onOpenSettings: { [weak self] in self?.openBurnrateSettings() },
             onQuit: onQuit
         )
-        return PopoverPresenter(
-            content: card,
-            onOpen: { [weak self] in self?.speed.start() },
-            onClose: { [weak self] in self?.speed.stop() }
-        )
+        return PopoverPresenter(content: card)
     }
 
     @objc private func toggleCard() {
