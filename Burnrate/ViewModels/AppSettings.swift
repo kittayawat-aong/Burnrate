@@ -81,6 +81,9 @@ final class AppSettings: ObservableObject {
     // Polling
     @Published var pollIntervalMinutes: Int { didSet { defaults.set(pollIntervalMinutes, forKey: Keys.pollIntervalMinutes) } }
 
+    // Updates
+    @Published var updateCheckAutomatically: Bool { didSet { defaults.set(updateCheckAutomatically, forKey: Keys.updateCheckAutomatically) } }
+
     // Time format
     @Published var use24HourClock: Bool { didSet { defaults.set(use24HourClock, forKey: Keys.use24HourClock) } }
 
@@ -124,6 +127,7 @@ final class AppSettings: ObservableObject {
         popoverShowWeekly = bool(Keys.popoverShowWeekly, default: true)
         popoverShowTokens = bool(Keys.popoverShowTokens, default: true)
         claudeAutoRenewToken = bool(Keys.claudeAutoRenewToken, default: true)
+        updateCheckAutomatically = bool(Keys.updateCheckAutomatically, default: true)
         notifyEnabled = bool(Keys.notifyEnabled, default: true)
         notifyRunOutEarly = bool(Keys.notifyRunOutEarly, default: true)
         notifyOnReset = bool(Keys.notifyOnReset, default: true)
@@ -208,6 +212,7 @@ final class AppSettings: ObservableObject {
         static let popoverShowWeekly = "popoverShowWeekly"
         static let popoverShowTokens = "popoverShowTokens"
         static let claudeAutoRenewToken = "claudeAutoRenewToken"
+        static let updateCheckAutomatically = "updateCheckAutomatically"
         static let notifyEnabled = "notifyEnabled"
         static let notifyRunOutEarly = "notifyRunOutEarly"
         static let notifyOnReset = "notifyOnReset"

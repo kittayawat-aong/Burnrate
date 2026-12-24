@@ -84,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateStatusItem()
         poll() // initial fetch (also schedules the next poll)
         startDisplayTimer()
+        UpdateController.shared.start()
 
         NotificationCenter.default.addObserver(
             self,
@@ -117,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayTimer?.invalidate()
         popoverTickTimer?.invalidate()
         resetTimer?.invalidate()
+        UpdateController.shared.stop()
         CaffeinateService.shared.stop()
         NetworkMonitorService.shared.stop()
     }
@@ -306,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popoverTickTimer?.invalidate()
         popoverTickTimer = nil
+        UpdateController.shared.clearUpdatedMessage()
     }
 
     // MARK: - Settings window

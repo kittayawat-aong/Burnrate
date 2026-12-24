@@ -24,12 +24,12 @@ open /Applications/Burnrate.app
 
 - **Default actor isolation is MainActor** (`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES` in `project.pbxproj`). New types/functions are MainActor unless explicitly marked `nonisolated`. Services called from background contexts (e.g. `LogService.log`) must opt out explicitly — see `LogService` for the pattern.
 - Deployment target is macOS 15.7; sandbox is intentionally disabled (see below).
-- One SPM dependency only: Alamofire (`UsageAPIService`, `GLMUsageService`). Do not add network calls through other means.
+- One SPM dependency only: Alamofire (`UsageAPIService`, `GLMUsageService`, `UpdateService`). Do not add network calls through other means.
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 55) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
-- `MARKETING_VERSION` (currently 1.0.15) — user-controlled; do not bump unless asked.
+- `CURRENT_PROJECT_VERSION` (build number, currently 58) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `MARKETING_VERSION` (currently 1.0.16) — user-controlled; do not bump unless asked.
 
 ## Architecture
 
@@ -39,7 +39,7 @@ Single-target app. Data flows one way: `AppDelegate` drives polling → `UsageVi
 Burnrate/
 ├── BurnrateApp.swift            # @main
 ├── AppDelegate.swift            # NSStatusItem, NSPopover, polling/timers, wake + display-sleep observers
-├── Models/                      # UsageResponse (defensive API parser), UsagePace (projection), CodexUsage, GLMUsage, AccountInfo, TokenUsage, LogEntry
+├── Models/                      # UsageResponse (defensive API parser), UsagePace (projection), CodexUsage, GLMUsage, AccountInfo, TokenUsage, AppRelease, LogEntry
 ├── MenuBar/
 │   ├── MenuBarStatus.swift      # what the status item shows, no drawing; also feeds the Settings preview
 │   ├── MenuBarRenderer.swift    # draws it (gauge image + attributed title) and MenuBarPreview
@@ -60,11 +60,12 @@ Burnrate/
 │   ├── LogService.swift         # in-app activity log → os.Logger + ~/Library/Logs/Burnrate/ daily files
 │   ├── NetworkMonitorService.swift # current connection, IP, interface byte counters
 │   ├── NetworkSpeedMonitor.swift # 1 s speed samples for the last minute, while a network icon is shown; views only update while the card or popover is open
+│   ├── UpdateService.swift      # latest GitHub release, and installing it with the bundled install.sh
 │   ├── NotificationService.swift
 │   └── UsageCache.swift         # UserDefaults persistence of last successful fetch
-├── ViewModels/                  # UsageViewModel (refresh, notifications), ProviderUsage (one shape for every AI), RunOutAlertTracker, AppSettings (UserDefaults-backed singleton)
+├── ViewModels/                  # UsageViewModel (refresh, notifications), ProviderUsage (one shape for every AI), RunOutAlertTracker, UpdateController, AppSettings (UserDefaults-backed singleton)
 ├── Views/
-│   ├── UsagePopover.swift + Popover/   # +Header/+Footer extensions, UsageGauge, UsageWindowRow, PopoverNotice
+│   ├── UsagePopover.swift + Popover/   # +Header/+Footer extensions, UsageGauge, UsageWindowRow, PopoverNotice, UpdateNotice
 │   ├── Network/                 # NetworkCard (separate icon), NetworkSection (inside the usage popover when the icon is inline), SpeedGraph
 │   └── SettingsView.swift + Settings/  # sidebar window: AI, Display, Alerts, General, Claude Code, Diagnostics, About
 └── Utilities/                   # Theme (colors, icons), PaceText, TimeFormatter, LaunchAtLogin
@@ -75,6 +76,8 @@ Burnrate/
 - **Keychain reads** (`KeychainService`): shells out to `/usr/bin/security` instead of in-process `SecItemCopyMatching` — Apple's binary is already in the item's ACL, so the user isn't re-prompted. Cache-first: only live-read when no cached credentials exist. Never consume or write back the refresh token — it's single-use and would invalidate the CLI's copy.
 - **401 handling**: decided by the live `/usage` response, never by locally computed `expiresAt` — cache-sourced credentials may be stale, so `UsageViewModel.refresh()` retries with a live Keychain read before declaring re-login needed. A token past its own `expiresAt` skips the network call entirely.
 - **Polling** (`AppDelegate.poll()`): refreshes enabled providers concurrently, then reschedules — normal interval from settings, or 10-minute backoff on Claude HTTP 429 (honor `Retry-After` when present). Arms a one-shot `resetTimer` for the soonest reset. Polls are skipped while the display is asleep (`CGDisplayIsAsleep`) and run once on wake.
+- **Limit resets are not available to Burnrate**: `/api/oauth/usage?cedar_ember=1` answers `ineligible_reason: "surface"`, and Claude Code's headless mode returns nothing either. Don't pose as another client to get around it.
+- **In-app updates** (`UpdateController`, `UpdateService`): checks GitHub once a day, installs only when the user clicks Update. `install.sh` at the repo root is bundled as a resource and run from a temporary copy; it verifies checksum and signature, closes the app (its own parent, hence `pgrep -a`) and opens the new one. Copies in `/Applications` that Homebrew manages get the `brew` command instead.
 - **One AI in focus**: `AppSettings.menuBarProvider` drives both the popover and the menu bar. The focused AI is always tracked; change it with `focus(on:)` and tracking with `setTracking(_:for:)`, never by writing the `*Enabled` flags directly. Views read `viewModel.usage(for:)`, not provider-specific fields.
 - **Pace** (`UsagePace`): projects usage at the reset from the rate so far. The rate uses the time of the measurement (`measuredAt`), not now. Under 10% elapsed it makes no projection. Pace alone never turns the UI red: the alarm color, the menu bar's "out HH:mm" and run-out alerts all start at `AppSettings.notifyThreshold` ("Warn from" in Alerts), which is also where the tick on the gauge and bars sits.
 - **Theme**: all colors are asset catalog sets in `Assets.xcassets/Theme` (light + dark) read through `Theme`; icons are template SVGs in `Assets.xcassets/Icons` read through `ThemeIcon`. Don't hard-code colors.

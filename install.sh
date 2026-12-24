@@ -73,6 +73,14 @@ find_zip_index() {
   return 1
 }
 
+# True when a working copy of version $1 is in place, so there is nothing to do.
+is_installed() {
+  [ -d "$APP" ] || return 1
+  local installed
+  installed="$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Contents/Info.plist" 2>/dev/null)" || return 1
+  [ "$installed" = "$1" ] && codesign --verify --deep --strict "$APP" 2>/dev/null
+}
+
 download_release() {
   say "Looking for the latest release"
   download "https://api.github.com/repos/$REPO/releases/latest" "$WORK_DIR/release.json" \
@@ -83,6 +91,12 @@ download_release() {
   index="$(find_zip_index)" || fail "Release $tag has no Burnrate.zip."
   url="$(release_field "assets.$index.browser_download_url")" || fail "Release $tag has no download link."
   expected="$(release_field "assets.$index.digest")" || fail "Release $tag has no checksum."
+
+  if is_installed "${tag#v}"; then
+    say "Burnrate ${tag#v} is already the latest version"
+    [ -n "$(running_pid)" ] || open_app
+    exit 0
+  fi
 
   say "Downloading Burnrate $tag"
   download "$url" "$WORK_DIR/Burnrate.zip" || fail "The download did not finish."
@@ -124,8 +138,10 @@ verify_app() {
 # --- Install -----------------------------------------------------------------
 
 # Only finds the copy in INSTALL_DIR, not one running from elsewhere.
+# -a is needed when Burnrate itself runs this script to update: pgrep leaves
+# out the processes that started it otherwise.
 running_pid() {
-  pgrep -f "^$APP/Contents/MacOS/Burnrate" || true
+  pgrep -a -f "^$APP/Contents/MacOS/Burnrate" || true
 }
 
 quit_running_app() {
@@ -152,11 +168,15 @@ install_app() {
   quit_running_app
   say "Installing to $APP"
   if [ -e "$APP" ]; then
-    mv "$APP" "$WORK_DIR/old.app" || fail "Could not replace $APP."
+    if ! mv "$APP" "$WORK_DIR/old.app"; then
+      open_app
+      fail "Could not replace $APP. The previous version is still there."
+    fi
   fi
   if ! mv "$STAGED_APP" "$APP"; then
     if [ -e "$WORK_DIR/old.app" ]; then
       mv "$WORK_DIR/old.app" "$APP"
+      open_app
     fi
     fail "Could not install to $APP. The previous version was put back."
   fi

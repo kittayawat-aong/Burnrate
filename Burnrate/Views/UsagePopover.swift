@@ -16,6 +16,7 @@ struct UsagePopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
+            UpdateNotice(updates: .shared)
             notice
             content
             if settings.networkIconStyle == .inline {
