@@ -5,8 +5,11 @@ enum TimeFormatter {
     /// "2h 30m", "45m", "3d 4h", or "now".
     static func countdown(to date: Date) -> String {
         let interval = date.timeIntervalSinceNow
-        if interval <= 0 { return "now" }
+        return interval <= 0 ? "now" : length(interval)
+    }
 
+    /// "2h 30m", "45m" or "3d 4h" for a length of time.
+    static func length(_ interval: TimeInterval) -> String {
         let totalMinutes = Int(interval / 60)
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
@@ -55,6 +58,22 @@ enum TimeFormatter {
     static func resetDate(_ date: Date, use24Hour: Bool = false) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = use24Hour ? "EEE, MMM d, HH:mm" : "EEE, MMM d, h:mm a"
+        return formatter.string(from: date)
+    }
+
+    /// The shortest unambiguous name for a time: "16:50" today, "Sun 09:00"
+    /// within a week, "Jan 3" beyond that.
+    static func moment(_ date: Date, use24Hour: Bool, now: Date = Date()) -> String {
+        if Calendar.current.isDate(date, inSameDayAs: now) {
+            return clock(date, use24Hour: use24Hour)
+        }
+        let formatter = DateFormatter()
+        let isWithinAWeek = abs(date.timeIntervalSince(now)) < 7 * 24 * 3600
+        guard isWithinAWeek else {
+            formatter.dateFormat = "MMM d"
+            return formatter.string(from: date)
+        }
+        formatter.dateFormat = use24Hour ? "EEE HH:mm" : "EEE h:mm a"
         return formatter.string(from: date)
     }
 

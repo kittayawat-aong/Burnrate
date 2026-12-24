@@ -6,6 +6,12 @@ struct UsagePeriod {
     let utilization: Double
     /// When this window resets, if known.
     let resetsAt: Date?
+    /// Full length of the window, if known. Needed to work out the pace.
+    let duration: TimeInterval?
+
+    /// Claude's windows have fixed lengths that the API doesn't report.
+    static let claudeSessionDuration: TimeInterval = 5 * 3600
+    static let claudeWeeklyDuration: TimeInterval = 7 * 24 * 3600
 }
 
 /// A scoped entry from the response's `limits` array — a cap that applies to
@@ -21,6 +27,14 @@ struct ScopedUsage: Identifiable {
     /// the UI. Nil when the response omits it.
     let group: String?
     let period: UsagePeriod
+
+    static func duration(forGroup group: String?) -> TimeInterval? {
+        switch group {
+        case "session": return UsagePeriod.claudeSessionDuration
+        case "weekly": return UsagePeriod.claudeWeeklyDuration
+        default: return nil
+        }
+    }
 
     var id: String { "\(label)-\(group ?? "")" }
 }
@@ -47,8 +61,8 @@ struct UsageResponse {
         guard sessionDict != nil || weeklyDict != nil else { return nil }
 
         return UsageResponse(
-            session: UsagePeriod(from: sessionDict),
-            weekly: UsagePeriod(from: weeklyDict),
+            session: UsagePeriod(from: sessionDict, duration: UsagePeriod.claudeSessionDuration),
+            weekly: UsagePeriod(from: weeklyDict, duration: UsagePeriod.claudeWeeklyDuration),
             scopedLimits: parseScopedLimits(root["limits"] as? [[String: Any]] ?? [])
         )
     }
@@ -65,10 +79,11 @@ struct UsageResponse {
                 ?? (model?["id"] as? String)
                 ?? (surface?["display_name"] as? String)
             guard let label, !label.isEmpty else { return nil }
+            let group = entry["group"] as? String
             return ScopedUsage(
                 label: label,
-                group: entry["group"] as? String,
-                period: UsagePeriod(from: entry)
+                group: group,
+                period: UsagePeriod(from: entry, duration: ScopedUsage.duration(forGroup: group))
             )
         }
     }
@@ -82,8 +97,9 @@ struct UsageResponse {
 }
 
 extension UsagePeriod {
-    init(from dict: [String: Any]?) {
+    init(from dict: [String: Any]?, duration: TimeInterval?) {
         let dict = dict ?? [:]
+        self.duration = duration
         self.utilization = UsagePeriod.number(
             in: dict,
             keys: ["utilization", "percent", "percent_used", "used_percent", "percentage", "used"]

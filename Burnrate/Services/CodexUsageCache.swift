@@ -5,6 +5,8 @@ private struct CachedCodexLimit: Codable {
     let label: String
     let utilization: Double
     let resetsAt: Date?
+    /// Absent in caches written before build 49.
+    let duration: TimeInterval?
 }
 
 private struct CachedCodexUsage: Codable {
@@ -24,7 +26,8 @@ enum CodexUsageCache {
                     id: $0.id,
                     label: $0.label,
                     utilization: $0.period.utilization,
-                    resetsAt: $0.period.resetsAt
+                    resetsAt: $0.period.resetsAt,
+                    duration: $0.period.duration
                 )
             },
             email: snapshot.account?.email,
@@ -45,7 +48,7 @@ enum CodexUsageCache {
             CodexUsageLimit(
                 id: $0.id,
                 label: $0.label,
-                period: UsagePeriod(utilization: $0.utilization, resetsAt: $0.resetsAt)
+                period: UsagePeriod(utilization: $0.utilization, resetsAt: $0.resetsAt, duration: $0.duration)
             )
         }
         let account = (cached.email != nil || cached.plan != nil)

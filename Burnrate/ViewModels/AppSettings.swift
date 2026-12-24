@@ -1,6 +1,8 @@
 import Foundation
 import Combine
 
+/// An AI that Burnrate can track. `AppSettings.menuBarProvider` is the one in
+/// focus, shown in both the menu bar and the popover.
 enum MenuBarProvider: String, CaseIterable, Identifiable {
     case claude
     case codex
@@ -10,7 +12,7 @@ enum MenuBarProvider: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .claude: return "Claude"
-        case .codex: return "ChatGPT"
+        case .codex: return "Codex"
         case .glm: return "GLM"
         }
     }
@@ -71,6 +73,9 @@ final class AppSettings: ObservableObject {
     /// When Claude Code's token expires, run the CLI once to renew it.
     @Published var claudeAutoRenewToken: Bool { didSet { defaults.set(claudeAutoRenewToken, forKey: Keys.claudeAutoRenewToken) } }
     @Published var notifyEnabled: Bool { didSet { defaults.set(notifyEnabled, forKey: Keys.notifyEnabled) } }
+    /// Warn when usage is on course to run out before the window resets.
+    @Published var notifyRunOutEarly: Bool { didSet { defaults.set(notifyRunOutEarly, forKey: Keys.notifyRunOutEarly) } }
+    @Published var notifyOnReset: Bool { didSet { defaults.set(notifyOnReset, forKey: Keys.notifyOnReset) } }
     @Published var notifyThreshold: Double { didSet { defaults.set(notifyThreshold, forKey: Keys.notifyThreshold) } }
 
     // Polling
@@ -120,6 +125,8 @@ final class AppSettings: ObservableObject {
         popoverShowTokens = bool(Keys.popoverShowTokens, default: true)
         claudeAutoRenewToken = bool(Keys.claudeAutoRenewToken, default: true)
         notifyEnabled = bool(Keys.notifyEnabled, default: true)
+        notifyRunOutEarly = bool(Keys.notifyRunOutEarly, default: true)
+        notifyOnReset = bool(Keys.notifyOnReset, default: true)
         notifyThreshold = double(Keys.notifyThreshold, default: 80)
         pollIntervalMinutes = int(Keys.pollIntervalMinutes, default: 5)
         use24HourClock = bool(Keys.use24HourClock, default: false)
@@ -129,7 +136,49 @@ final class AppSettings: ObservableObject {
         debugSimulate = bool(Keys.debugSimulate, default: false)
         debugSessionPercent = double(Keys.debugSessionPercent, default: 40)
         debugWeeklyPercent = double(Keys.debugWeeklyPercent, default: 15)
+        trackFocusedProvider()
         Self.removeRetiredKeys(from: store)
+    }
+
+    // MARK: - Tracked AIs
+
+    var trackedProviders: Set<MenuBarProvider> {
+        Set(MenuBarProvider.allCases.filter { isTracking($0) })
+    }
+
+    func isTracking(_ provider: MenuBarProvider) -> Bool {
+        switch provider {
+        case .claude: return claudeEnabled
+        case .codex: return codexEnabled
+        case .glm: return glmEnabled
+        }
+    }
+
+    /// The AI in focus always stays tracked, so turning it off is refused.
+    func setTracking(_ isOn: Bool, for provider: MenuBarProvider) {
+        guard isOn || provider != menuBarProvider else {
+            LogService.shared.log(.warning, .settings, "\(provider.title) is shown in the menu bar, so it stays tracked")
+            return
+        }
+        switch provider {
+        case .claude: claudeEnabled = isOn
+        case .codex: codexEnabled = isOn
+        case .glm: glmEnabled = isOn
+        }
+    }
+
+    /// Shows `provider` in the menu bar and popover, tracking it if needed.
+    func focus(on provider: MenuBarProvider) {
+        setTracking(true, for: provider)
+        menuBarProvider = provider
+    }
+
+    /// Before build 49 the menu bar could point at an AI that was switched
+    /// off. Move the focus to one that is tracked, or track the chosen one.
+    private func trackFocusedProvider() {
+        guard !isTracking(menuBarProvider) else { return }
+        let firstTracked = MenuBarProvider.allCases.first { isTracking($0) }
+        focus(on: firstTracked ?? menuBarProvider)
     }
 
     /// Webhook and MQTT were removed in build 48. Their saved values included
@@ -160,6 +209,8 @@ final class AppSettings: ObservableObject {
         static let popoverShowTokens = "popoverShowTokens"
         static let claudeAutoRenewToken = "claudeAutoRenewToken"
         static let notifyEnabled = "notifyEnabled"
+        static let notifyRunOutEarly = "notifyRunOutEarly"
+        static let notifyOnReset = "notifyOnReset"
         static let notifyThreshold = "notifyThreshold"
         static let pollIntervalMinutes = "pollIntervalMinutes"
         static let use24HourClock = "use24HourClock"

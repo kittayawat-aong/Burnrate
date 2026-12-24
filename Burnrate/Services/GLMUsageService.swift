@@ -158,7 +158,8 @@ struct GLMUsageService {
                     label: windowLabel(unit: unit, count: count, resetsAt: resetsAt),
                     period: UsagePeriod(
                         utilization: min(max(percentage, 0), 100),
-                        resetsAt: resetsAt
+                        resetsAt: resetsAt,
+                        duration: windowDuration(unit: unit, count: count, resetsAt: resetsAt)
                     ),
                     creditsUsed: number(raw["currentValue"]),
                     creditsTotal: number(raw["usage"])
@@ -210,6 +211,17 @@ struct GLMUsageService {
             let distance = resetsAt.map { $0.timeIntervalSinceNow } ?? 0
             return distance < 24 * 3600 ? "Session" : "Usage window"
         }
+    }
+
+    /// Window length from the same unit encodings as `windowLabel`. Months
+    /// vary in length, so theirs is measured back from the reset date.
+    private static func windowDuration(unit: Int?, count: Int?, resetsAt: Date?) -> TimeInterval? {
+        guard let count, count > 0 else { return nil }
+        if unit == 3 { return TimeInterval(count) * 3600 }
+
+        guard unit == 6, let resetsAt else { return nil }
+        guard let start = Calendar.current.date(byAdding: .month, value: -count, to: resetsAt) else { return nil }
+        return resetsAt.timeIntervalSince(start)
     }
 
     /// The monitor API takes local wall-clock times ("yyyy-MM-dd HH:mm:ss"),

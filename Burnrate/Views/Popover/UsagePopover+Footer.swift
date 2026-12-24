@@ -1,41 +1,68 @@
 import SwiftUI
 
-/// Bottom row: last-updated/next-update timestamps plus the keep-awake,
-/// refresh, settings, and quit buttons.
+/// Bottom row: which AI is in focus, keep-awake, and quit.
 extension UsagePopover {
     var footer: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(updatedText)
-                Text(nextUpdateText)
-                if caffeinate.isActive {
-                    Text(keepAwakeText)
-                        .foregroundColor(.brown)
-                }
+        VStack(spacing: 10) {
+            Theme.line.frame(height: 1)
+            HStack(spacing: 4) {
+                focusMenu
+                Spacer(minLength: 0)
+                keepAwakeMenu
+                IconButton(icon: .power, label: "Quit Burnrate", action: onQuit)
             }
-            .font(.caption2)
-            .foregroundColor(.secondary)
-            Spacer()
-            keepAwakeMenu
-            Button(action: onRefresh) {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.borderless)
-            .help("Refresh now")
-            Button(action: onOpenSettings) {
-                Image(systemName: "gearshape")
-            }
-            .buttonStyle(.borderless)
-            .help("Settings")
-            Button(action: onQuit) {
-                Image(systemName: "power")
-            }
-            .buttonStyle(.borderless)
-            .help("Quit Burnrate")
         }
     }
 
-    var keepAwakeMenu: some View {
+    // MARK: - AI in focus
+
+    private var focusMenu: some View {
+        Menu {
+            ForEach(MenuBarProvider.allCases.filter(settings.isTracking)) { provider in
+                Toggle(isOn: focusBinding(for: provider)) {
+                    Text(focusTitle(for: provider))
+                }
+            }
+            Divider()
+            Button("Choose AIs in Settings", action: onOpenSettings)
+        } label: {
+            HStack(spacing: 6) {
+                ThemeIcon.provider(settings.menuBarProvider).view(size: 15)
+                    .foregroundStyle(Theme.color(for: settings.menuBarProvider))
+                Text(settings.menuBarProvider.title)
+                    .font(.system(size: 13, weight: .semibold))
+                ThemeIcon.chevronDown.view(size: 14)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.leading, 9)
+            .padding(.trailing, 7)
+            .frame(height: 28)
+            .background(Theme.control, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Choose which AI to show")
+        .accessibilityLabel("Showing \(settings.menuBarProvider.title)")
+    }
+
+    private func focusBinding(for provider: MenuBarProvider) -> Binding<Bool> {
+        Binding(
+            get: { settings.menuBarProvider == provider },
+            set: { _ in settings.focus(on: provider) }
+        )
+    }
+
+    private func focusTitle(for provider: MenuBarProvider) -> String {
+        guard let headline = viewModel.usage(for: provider).headline else { return provider.title }
+        return "\(provider.title)  \(Int(headline.period.utilization))%"
+    }
+
+    // MARK: - Keep awake
+
+    private var keepAwakeMenu: some View {
         Menu {
             if caffeinate.isActive {
                 Button("Turn Off") { caffeinate.stop() }
@@ -47,26 +74,29 @@ extension UsagePopover {
                 }
             }
         } label: {
-            Image(systemName: caffeinate.isActive ? "cup.and.saucer.fill" : "cup.and.saucer")
+            HStack(spacing: 6) {
+                ThemeIcon.keepAwake.view(size: 16)
+                if caffeinate.isActive {
+                    Text(keepAwakeText)
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                }
+            }
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.horizontal, 6)
+            .frame(height: 28)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .help(caffeinate.isActive ? "Keep awake is on" : "Keep Mac awake")
+        .accessibilityLabel(caffeinate.isActive ? keepAwakeText : "Keep Mac awake")
     }
 
-    var keepAwakeText: String {
-        guard let end = caffeinate.endsAt else { return "☕ Awake until turned off" }
-        return "☕ Awake until \(TimeFormatter.clock(end, use24Hour: settings.use24HourClock))"
-    }
-
-    var nextUpdateText: String {
-        guard let next = viewModel.nextUpdate else { return "Next update: —" }
-        return "Next update: \(TimeFormatter.clock(next, use24Hour: settings.use24HourClock)) (in \(TimeFormatter.countdownWithSeconds(to: next)))"
-    }
-
-    var updatedText: String {
-        guard let updated = viewModel.mostRecentUpdate else { return "Not yet updated" }
-        return "Updated \(TimeFormatter.clock(updated, use24Hour: settings.use24HourClock))"
+    private var keepAwakeText: String {
+        guard let end = caffeinate.endsAt else { return "Awake" }
+        return "Awake until \(clock(end))"
     }
 }

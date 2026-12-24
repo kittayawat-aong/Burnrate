@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// SwiftUI content shown inside the NSPopover. Each section's view code lives
-/// in an extension under Views/Popover/ — this file just owns the state and
-/// composes them.
+/// SwiftUI content shown inside the NSPopover: one AI at a time, the one in
+/// focus. The header and footer live in extensions under Views/Popover/.
 struct UsagePopover: View {
     @ObservedObject var viewModel: UsageViewModel
     @ObservedObject var settings: AppSettings
@@ -12,87 +11,141 @@ struct UsagePopover: View {
     var onOpenSettings: () -> Void
     var onQuit: () -> Void
 
+    var usage: ProviderUsage { viewModel.usage(for: settings.menuBarProvider) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-
-            if settings.claudeEnabled {
-                Divider()
-                providerHeader("Claude Code", symbol: "sparkles", color: .orange)
-
-                if settings.popoverShowAccount, let account = viewModel.account {
-                    accountSection(account)
-                }
-
-                if let error = viewModel.errorMessage, viewModel.session == nil {
-                    errorState(error)
-                } else {
-                    if let error = viewModel.errorMessage {
-                        staleNote(error)
-                    }
-                    periodRow(title: "Session (5h)", period: viewModel.effectiveSession)
-                    if settings.popoverShowWeekly {
-                        periodRow(title: "Weekly (7d)", period: viewModel.effectiveWeekly)
-                        ForEach(viewModel.scopedLimits) { scoped in
-                            periodRow(title: scopedTitle(scoped), period: scoped.period)
-                        }
-                    }
-
-                    if settings.popoverShowTokens, let tokens = viewModel.tokenSummary, tokens.total > 0 {
-                        tokenBreakdown(tokens)
-                    }
-                }
-            }
-
-            if settings.codexEnabled {
-                Divider()
-                providerHeader("Codex", symbol: "terminal.fill", color: .blue)
-
-                if settings.popoverShowAccount, let account = viewModel.codexAccount {
-                    codexAccountSection(account)
-                }
-
-                if let error = viewModel.codexErrorMessage, viewModel.codexLimits.isEmpty {
-                    errorState(error)
-                } else {
-                    if let error = viewModel.codexErrorMessage {
-                        staleNote(error)
-                    }
-                    ForEach(viewModel.codexLimits) { limit in
-                        periodRow(title: limit.label, period: limit.period)
-                    }
-                }
-            }
-
-            if settings.glmEnabled {
-                Divider()
-                providerHeader("GLM (z.ai)", symbol: "brain", color: .purple)
-
-                if settings.popoverShowAccount, let plan = viewModel.glmPlan {
-                    glmPlanSection(plan)
-                }
-
-                if let error = viewModel.glmErrorMessage, viewModel.glmLimits.isEmpty {
-                    errorState(error)
-                } else {
-                    if let error = viewModel.glmErrorMessage {
-                        staleNote(error)
-                    }
-                    ForEach(viewModel.glmLimits) { limit in
-                        periodRow(title: limit.label, period: limit.period, caption: limit.creditsText)
-                    }
-
-                    if settings.popoverShowTokens, viewModel.glmTotalTokens > 0 {
-                        glmTokenBreakdown(viewModel.glmModels, total: viewModel.glmTotalTokens)
-                    }
-                }
-            }
-
-            Divider()
-
+            notice
+            content
             footer
         }
-        .padding(16)
-        .frame(width: 310)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .frame(width: 340)
+        .foregroundStyle(Theme.text)
+        .background(Theme.surface)
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder
+    private var content: some View {
+        if let headline = usage.headline {
+            UsageHero(window: headline, provider: usage.provider, use24Hour: settings.use24HourClock)
+            if settings.popoverShowWeekly {
+                ForEach(usage.longerWindows) { window in
+                    UsageWindowRow(window: window, provider: usage.provider, use24Hour: settings.use24HourClock)
+                }
+            }
+        } else if usage.errorMessage == nil {
+            waitingForFirstUpdate
+        }
+
+        if settings.popoverShowTokens, let tokens = usage.tokens {
+            separated { tokenLine(tokens) }
+        }
+        if settings.popoverShowAccount, !usage.accountRows.isEmpty {
+            separated { accountLines }
+        }
+    }
+
+    private var waitingForFirstUpdate: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Checking \(usage.provider.title) usage")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .frame(maxWidth: .infinity, minHeight: 120)
+    }
+
+    private func tokenLine(_ tokens: TokenUsageLine) -> some View {
+        LabeledLine(label: tokens.title, value: Self.compactNumber(tokens.total))
+            .font(.system(size: 13))
+            .help(tokens.breakdown.map { "\($0.label): \($0.value.formatted())" }.joined(separator: "\n"))
+    }
+
+    private var accountLines: some View {
+        VStack(spacing: 5) {
+            ForEach(usage.accountRows, id: \.label) { row in
+                LabeledLine(label: row.label, value: row.value)
+            }
+        }
+        .font(.system(size: 12))
+    }
+
+    private func separated<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 11) {
+            Theme.line.frame(height: 1)
+            content()
+        }
+    }
+
+    private static func compactNumber(_ value: Int) -> String {
+        value.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
+    }
+
+    // MARK: - Notice
+
+    @ViewBuilder
+    private var notice: some View {
+        if let message = usage.errorMessage {
+            PopoverNotice(title: noticeTitle(message), detail: noticeDetail(message))
+        }
+    }
+
+    /// Error messages may carry a second line with instructions, such as how
+    /// to sign in again.
+    private func splitMessage(_ message: String) -> (title: String, detail: String?) {
+        guard let newline = message.firstIndex(of: "\n") else { return (message, nil) }
+        let detail = message[message.index(after: newline)...]
+        return (String(message[..<newline]), String(detail))
+    }
+
+    private func noticeTitle(_ message: String) -> String {
+        guard usage.isStale, !usage.needsSignIn, let updated = usage.lastUpdated else {
+            return splitMessage(message).title
+        }
+        return "Showing values from \(clock(updated))"
+    }
+
+    private func noticeDetail(_ message: String) -> String? {
+        let (title, detail) = splitMessage(message)
+        if usage.needsSignIn { return detail }
+
+        var sentences: [String] = []
+        if usage.isStale { sentences.append(title) }
+        if let detail { sentences.append(detail) }
+        if let next = viewModel.nextUpdate, next > Date() {
+            sentences.append("Next try at \(clock(next)).")
+        }
+        return sentences
+            .map { $0.hasSuffix(".") ? $0 : $0 + "." }
+            .joined(separator: " ")
+    }
+
+    func clock(_ date: Date) -> String {
+        TimeFormatter.clock(date, use24Hour: settings.use24HourClock)
+    }
+}
+
+/// A label on the left and its value on the right.
+struct LabeledLine: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label)
+                .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 0)
+            Text(value)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
     }
 }

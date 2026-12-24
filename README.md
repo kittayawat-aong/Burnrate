@@ -9,16 +9,19 @@ A menu bar app that shows [Claude Code](https://claude.ai/code) and Codex usage 
 
 ## Features
 
-- **Menu bar** — choose one compact provider display (Claude or ChatGPT/Codex) with usage % and reset countdown
+- **Menu bar** — a small gauge with usage % and time to reset for the AI you choose (Claude, Codex or GLM)
+- **Pace** — tells you whether you are on pace, or when the limit will run out before it resets
 - **Codex support** — reads usage windows and account details through the local Codex app server; credentials never leave Codex
-- **Popover** — session & weekly progress bars with reset times (day of week), today's token breakdown, account info
-- **Notifications** — alert when usage crosses a configurable threshold; works even when the app is in the foreground
+- **Popover** — one AI at a time: session gauge, longer windows, today's tokens, account info; switch AI at the bottom left
+- **Notifications** — when usage will run out early, crosses a threshold you set, or resets
+- **Wi-Fi / LAN icon** — optional, with live speed and IP address
+- **Keep awake** — stop the Mac from sleeping for a set time
 - **Persists last fetch** — shows cached values on 429 / offline with a stale warning
 - **Refreshes on wake** — polls immediately when the Mac wakes from sleep
 - **Smart notifications** — threshold alert fires once per usage period; separate alert when session or weekly resets
 - **Auto-refresh on reset** — schedules a timer to poll exactly when a period expires, not just on the regular interval
-- **Settings** — 6-tab window: toggle what shows in the menu bar / popover, adjust poll interval, configure notifications
-- **Debug tab** — simulate usage % for testing UI and notifications without burning real quota
+- **Settings** — choose the AI, what the menu bar and popover show, alerts, and more
+- **Diagnostics** — activity log, and simulated usage for testing alerts without burning real quota
 
 ## Requirements
 
@@ -76,18 +79,19 @@ On first launch macOS may prompt to allow access to the `Claude Code-credentials
 4. Reads `~/.claude.json` for account info (email, plan, etc.)
 5. Starts `codex app-server` locally and reads `account/rateLimits/read` plus `account/read`
 
-Claude and Codex can be enabled independently in **Settings → Display**. Codex authentication remains owned by Codex; Burnrate does not read `~/.codex/auth.json`.
+Choose which AIs to track in **Settings → AI**. Codex authentication remains owned by Codex; Burnrate does not read `~/.codex/auth.json`.
 
 ## Settings
 
-| Tab | Options |
-|-----|---------|
-| General | Launch at login |
-| Display | Enable data sources, choose the menu bar provider, and configure popover rows |
-| Popover | Show account info, weekly usage, token breakdown |
-| Notifications | Enable alerts, set threshold % |
-| Polling | Poll interval (1–30 min) |
-| Debug | Simulate session / weekly % for UI testing |
+| Page | Options |
+|------|---------|
+| AI | Which AI to show, and which others to track in the background |
+| Display | What the menu bar and popover include, Wi-Fi / LAN icon |
+| Alerts | Early run-out, high usage threshold, resets, test notification |
+| General | Launch at login, 24-hour clock, check interval (1–30 min), keep-awake mode |
+| Claude Code | Renew sign-in automatically, Co-Authored-By in commits |
+| Diagnostics | Activity log, simulated usage |
+| About | Version and links |
 
 ## Project layout
 
@@ -109,15 +113,19 @@ Burnrate/
 │   ├── JournalService.swift   # parses ~/.claude/projects/**/*.jsonl
 │   ├── NotificationService.swift
 │   └── UsageCache.swift       # UserDefaults persistence
+├── MenuBar/                   # status item drawing, popovers, Wi-Fi / LAN icon
 ├── ViewModels/
 │   ├── UsageViewModel.swift
+│   ├── ProviderUsage.swift    # one shape for every AI
 │   └── AppSettings.swift
 ├── Views/
 │   ├── UsagePopover.swift
+│   ├── Network/
 │   └── SettingsView.swift
 └── Utilities/
-    ├── TimeFormatter.swift
-    └── UsageColor.swift
+    ├── Theme.swift            # colors and icons
+    ├── PaceText.swift
+    └── TimeFormatter.swift
 ```
 
 ## Notes

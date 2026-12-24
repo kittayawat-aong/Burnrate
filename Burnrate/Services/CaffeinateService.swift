@@ -12,8 +12,8 @@ enum CaffeinateMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: return "Keep Mac awake (display can sleep)"
-        case .display: return "Keep Mac and display awake"
+        case .system: return "Mac only, display can sleep"
+        case .display: return "Mac and display"
         }
     }
 

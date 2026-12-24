@@ -5,6 +5,8 @@ private struct CachedGLMLimit: Codable {
     let label: String
     let utilization: Double
     let resetsAt: Date?
+    /// Absent in caches written before build 49.
+    let duration: TimeInterval?
     let creditsUsed: Double?
     let creditsTotal: Double?
 }
@@ -33,6 +35,7 @@ enum GLMUsageCache {
                     label: $0.label,
                     utilization: $0.period.utilization,
                     resetsAt: $0.period.resetsAt,
+                    duration: $0.period.duration,
                     creditsUsed: $0.creditsUsed,
                     creditsTotal: $0.creditsTotal
                 )
@@ -56,7 +59,7 @@ enum GLMUsageCache {
             GLMUsageLimit(
                 id: $0.id,
                 label: $0.label,
-                period: UsagePeriod(utilization: $0.utilization, resetsAt: $0.resetsAt),
+                period: UsagePeriod(utilization: $0.utilization, resetsAt: $0.resetsAt, duration: $0.duration),
                 creditsUsed: $0.creditsUsed,
                 creditsTotal: $0.creditsTotal
             )

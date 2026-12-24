@@ -12,13 +12,13 @@ enum NetworkConnection {
     case other
     case offline
 
-    /// SF Symbol shown in the menu bar.
-    var symbolName: String {
+    /// Icon in Assets.xcassets/Icons.
+    var assetName: String {
         switch self {
-        case .wifi: return "wifi"
-        case .ethernet: return "chevron.left.chevron.right" // unused: see menuBarImage
-        case .other: return "network"
-        case .offline: return "wifi.slash"
+        case .wifi: return "NetworkWiFi"
+        case .ethernet: return "NetworkLAN"
+        case .other: return "NetworkOther"
+        case .offline: return "NetworkOffline"
         }
     }
 
@@ -27,26 +27,21 @@ enum NetworkConnection {
         case .wifi: return "Wi-Fi"
         case .ethernet: return "Ethernet (LAN)"
         case .other: return "Other network"
-        case .offline: return "No network"
+        case .offline: return "Not connected"
         }
     }
 }
 
 extension NetworkConnection {
-    /// Template image for the menu bar. Wired connections use the bundled
-    /// Lucide `ethernet-port` icon; the rest use SF Symbols.
-    func menuBarImage(pointSize: CGFloat) -> NSImage? {
-        let image: NSImage?
-        if self == .ethernet {
-            image = NSImage(named: "EthernetPort")
-            image?.size = NSSize(width: pointSize + 2, height: pointSize + 2)
-        } else {
-            let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
-            image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description)?
-                .withSymbolConfiguration(config)
+    /// Template image for the separate menu bar icon.
+    func menuBarImage(size: CGFloat) -> NSImage? {
+        guard let asset = NSImage(named: assetName), let image = asset.copy() as? NSImage else {
+            assertionFailure("Missing image asset \(assetName)")
+            return nil
         }
-        image?.isTemplate = true
-        image?.accessibilityDescription = description
+        image.size = NSSize(width: size, height: size)
+        image.isTemplate = true
+        image.accessibilityDescription = description
         return image
     }
 }

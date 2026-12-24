@@ -29,7 +29,7 @@ open /Applications/Burnrate.app
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 48) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 49) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.14) — user-controlled; do not bump unless asked.
 
 ## Architecture
@@ -40,7 +40,12 @@ Single-target app. Data flows one way: `AppDelegate` drives polling → `UsageVi
 Burnrate/
 ├── BurnrateApp.swift            # @main
 ├── AppDelegate.swift            # NSStatusItem, NSPopover, polling/timers, wake + display-sleep observers
-├── Models/                      # UsageResponse (defensive API parser), CodexUsage, GLMUsage, AccountInfo, TokenUsage, LogEntry
+├── Models/                      # UsageResponse (defensive API parser), UsagePace (projection), CodexUsage, GLMUsage, AccountInfo, TokenUsage, LogEntry
+├── MenuBar/
+│   ├── MenuBarStatus.swift      # what the status item shows, no drawing; also feeds the Settings preview
+│   ├── MenuBarRenderer.swift    # draws it (gauge image + attributed title) and MenuBarPreview
+│   ├── PopoverPresenter.swift   # shared NSPopover wrapper for the usage and network icons
+│   └── NetworkStatusItemController.swift # separate Wi-Fi / LAN icon and its card
 ├── Services/
 │   ├── KeychainService.swift    # reads "Claude Code-credentials" via /usr/bin/security (see below)
 │   ├── CredentialsCache.swift   # last-known-good credentials
@@ -54,13 +59,16 @@ Burnrate/
 │   ├── ClaudeSettingsService.swift # reads AND writes ~/.claude/settings.json (co-authored-by toggle)
 │   ├── CaffeinateService.swift  # keep-awake via IOKit power assertion (no caffeinate subprocess)
 │   ├── LogService.swift         # in-app activity log → os.Logger + ~/Library/Logs/Burnrate/ daily files
+│   ├── NetworkMonitorService.swift # current connection, IP, interface byte counters
+│   ├── NetworkSpeedMonitor.swift # 1 s speed samples, only while the network card is open
 │   ├── NotificationService.swift
 │   └── UsageCache.swift         # UserDefaults persistence of last successful fetch
-├── ViewModels/                  # UsageViewModel (refresh, notifications), AppSettings (UserDefaults-backed singleton)
+├── ViewModels/                  # UsageViewModel (refresh, notifications), ProviderUsage (one shape for every AI), RunOutAlertTracker, AppSettings (UserDefaults-backed singleton)
 ├── Views/
-│   ├── UsagePopover.swift + Popover/   # popover split into +Header/+UsageSection/+Tokens/+Footer extensions
-│   └── SettingsView.swift + Settings/  # sidebar window: General, Display, Notifications, Advanced, Logs, About
-└── Utilities/                   # TimeFormatter, UsageColor, LaunchAtLogin
+│   ├── UsagePopover.swift + Popover/   # +Header/+Footer extensions, UsageGauge, UsageWindowRow, PopoverNotice
+│   ├── Network/                 # NetworkCard, SpeedGraph
+│   └── SettingsView.swift + Settings/  # sidebar window: AI, Display, Alerts, General, Claude Code, Diagnostics, About
+└── Utilities/                   # Theme (colors, icons), PaceText, TimeFormatter, LaunchAtLogin
 ```
 
 ## Key mechanics
@@ -68,10 +76,14 @@ Burnrate/
 - **Keychain reads** (`KeychainService`): shells out to `/usr/bin/security` instead of in-process `SecItemCopyMatching` — Apple's binary is already in the item's ACL, so the user isn't re-prompted. Cache-first: only live-read when no cached credentials exist. Never consume or write back the refresh token — it's single-use and would invalidate the CLI's copy.
 - **401 handling**: decided by the live `/usage` response, never by locally computed `expiresAt` — cache-sourced credentials may be stale, so `UsageViewModel.refresh()` retries with a live Keychain read before declaring re-login needed. A token past its own `expiresAt` skips the network call entirely.
 - **Polling** (`AppDelegate.poll()`): refreshes enabled providers concurrently, then reschedules — normal interval from settings, or 10-minute backoff on Claude HTTP 429 (honor `Retry-After` when present). Arms a one-shot `resetTimer` for the soonest reset. Polls are skipped while the display is asleep (`CGDisplayIsAsleep`) and run once on wake.
+- **One AI in focus**: `AppSettings.menuBarProvider` drives both the popover and the menu bar. The focused AI is always tracked; change it with `focus(on:)` and tracking with `setTracking(_:for:)`, never by writing the `*Enabled` flags directly. Views read `viewModel.usage(for:)`, not provider-specific fields.
+- **Pace** (`UsagePace`): projects usage at the reset from the rate so far. The rate uses the time of the measurement (`measuredAt`), the elapsed tick uses now. Under 10% elapsed it makes no projection. Alarm color means "runs out before the reset" or "limit reached", not a fixed percentage.
+- **Theme**: all colors are asset catalog sets in `Assets.xcassets/Theme` (light + dark) read through `Theme`; icons are template SVGs in `Assets.xcassets/Icons` read through `ThemeIcon`. Don't hard-code colors.
 - **Codex app server**: `CodexUsageService` keeps stdin open until both async response IDs arrive — app-server treats EOF as shutdown. Burnrate never reads `~/.codex/auth.json`.
 - **Debug simulation**: `AppSettings.debugSimulate` overrides displayed values via `UsageViewModel.effectiveSession`/`effectiveWeekly` — always render through `effective*`, never `session`/`weekly`.
 - **Menu bar provider**: `AppSettings.menuBarProvider` selects exactly one compact status display (Claude, ChatGPT/Codex, or GLM). Never append multiple providers to the status title.
 - **GLM (z.ai)**: `GLMUsageService` borrows the coding-plan API key read-only from `~/.local/share/opencode/auth.json` (provider ids `zai-coding-plan`, `zai`, …; never written back). The monitor API expects the raw key in `Authorization` — no `Bearer` prefix. Limit windows are encoded as `unit` (3 = hours, 6 = months) + `number`; limits are sorted soonest-reset first so `glmLimits.first` is the session window (same convention as Codex). Off by default (`glmEnabled`) since most installs have no opencode z.ai entry.
+- **Run-out alerts** (`RunOutAlertTracker`): sent after two successful fetches in a row project a run-out, once per usage period. Reset alerts are gated by `notifyOnReset`.
 - **Notification dedup**: threshold/reset alerts are keyed by the period's `resetsAt` truncated to the minute (`notifiedSessionPeriod`/`notifiedWeeklyPeriod`) — one alert per usage period regardless of poll frequency.
 - **App Sandbox is disabled** (`ENABLE_APP_SANDBOX = NO`) — required to read Claude Code's Keychain item and `~/.claude/`. Intentional; blocks App Store distribution. Don't re-enable.
 
@@ -81,6 +93,6 @@ Burnrate/
 2. `GET https://api.anthropic.com/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`) → session (5h) + weekly (7d) utilization. Undocumented endpoint — `UsageResponse` parsing is intentionally defensive about field names/shapes.
 3. `~/.claude/projects/**/*.jsonl` → per-line `message.usage` tokens, summed for today (`JournalService`).
 4. `~/.claude.json` → account email/plan (`AccountService`).
-5. `~/.claude/settings.json` → read **and written** for the co-authored-by toggle (`ClaudeSettingsService`, General tab). Every other key in the file, incl. `autoMode`, must be preserved on write.
+5. `~/.claude/settings.json` → read **and written** for the co-authored-by toggle (`ClaudeSettingsService`, Claude Code pane). Every other key in the file, incl. `autoMode`, must be preserved on write.
 6. Local `codex app-server --stdio` → Codex account, plan, usage windows, resets.
 7. `~/.local/share/opencode/auth.json` → z.ai GLM Coding Plan key, then `GET https://api.z.ai/api/monitor/usage/quota/limit` (+ `model-usage` for 24h token totals per model) → credit windows (5h + monthly), plan level, resets. Undocumented monitor API.
