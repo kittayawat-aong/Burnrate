@@ -1,34 +1,77 @@
-# 🔥 Burnrate
-**Claude Code & Codex Usage Monitor for macOS** · Built with AI coding agents
+<p align="center">
+  <img src="Burnrate/Assets.xcassets/AppIcon.appiconset/icon_256.png" width="128" alt="Burnrate app icon">
+</p>
 
-A menu bar app that shows [Claude Code](https://claude.ai/code) and Codex usage at a glance — usage %, reset countdowns, account details, and Claude token breakdown.
+<h1 align="center">Burnrate</h1>
 
-![Burnrate popover](screenshot/SCR-20260630-bplp.png)
+<p align="center">
+  <b>Claude Code, Codex and GLM usage in your macOS menu bar</b><br>
+  Built with AI coding agents
+</p>
 
----
+![Burnrate popover on pace, past the warning level, and showing Codex in light mode](screenshot/popover.png)
+
+Burnrate shows how much of your limit is used, when it resets, and whether it will last until then.
 
 ## Features
 
-- **Menu bar** — choose one compact provider display (Claude or ChatGPT/Codex) with usage % and reset countdown
-- **Codex support** — reads usage windows and account details through the local Codex app server; credentials never leave Codex
-- **Popover** — session & weekly progress bars with reset times (day of week), today's token breakdown, account info
-- **Notifications** — alert when usage crosses a configurable threshold; works even when the app is in the foreground
-- **Persists last fetch** — shows cached values on 429 / offline with a stale warning
-- **Refreshes on wake** — polls immediately when the Mac wakes from sleep
-- **Webhook** — POST JSON payload to any URL after each successful fetch (Make, n8n, Zapier, custom server)
-- **Smart notifications** — threshold alert fires once per usage period; separate alert when session or weekly resets
-- **Auto-refresh on reset** — schedules a timer to poll exactly when a period expires, not just on the regular interval
-- **Settings** — 7-tab window: toggle what shows in the menu bar / popover, adjust poll interval, configure notifications and webhook
-- **Debug tab** — simulate usage % for testing UI and notifications without burning real quota
+### Usage at a glance
+
+- **One AI at a time.** Show Claude, Codex or GLM, and switch at the bottom left of the popover. The others keep updating in the background.
+- **Pace.** See whether you are on pace, or what time the limit runs out if you keep going like this.
+- **Longer windows.** Weekly usage for Claude and Codex, monthly for GLM.
+- **Tokens today.** Hover over the total for input, output and cache.
+
+### Menu bar
+
+A small gauge with your usage and the time to reset. It turns red only from the percentage you choose.
+
+<img src="screenshot/menu-bar.png" width="568" alt="Menu bar states: Claude, Codex, GLM, weekly window, running out early, keep awake, offline and small screens">
+
+### Alerts
+
+Pick the percentage to be warned from (50 to 95%). It is the mark on the gauge, and it sets when things turn red. Get a notification when:
+
+- usage will run out before the reset
+- usage reaches your percentage
+- a limit resets
+
+Usage warnings are sent once per usage period.
+
+### Wi-Fi / LAN
+
+Optional. See your connection, live download and upload speed, the last 60 seconds as a graph, and your IP address. Use a separate icon with its own card, or put it next to the usage and get everything in one popover.
+
+<img src="screenshot/network.png" width="744" alt="Network card on its own, and as part of the main popover">
+
+### More
+
+- **Keep awake.** Stop the Mac from sleeping for 30 minutes to 4 hours, or until you turn it off.
+- **Always something to show.** The last values stay on screen when you are offline or rate limited, marked as old.
+- **Checks when it matters.** Refreshes when the display wakes and right when a limit resets.
+- **Light and dark.** Follows your system appearance.
 
 ## Requirements
 
-- macOS 13 Ventura or later
-- [Claude Code](https://claude.ai/code) and/or Codex installed and signed in
+- macOS 15.7 or later
+- At least one of these, signed in:
+  - [Claude Code](https://claude.ai/code)
+  - Codex
+  - opencode with a z.ai GLM Coding Plan key
 
 ## Installation
 
-### Homebrew (recommended)
+### One command
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kittayawat-aong/Burnrate/main/install.sh | bash
+```
+
+Downloads the latest release, checks its checksum and signature, installs it to `/Applications` and opens it. Run it again to update. Needs a Mac with Apple silicon.
+
+To install somewhere else, put `BURNRATE_DIR=~/Applications` right before `bash`.
+
+### Homebrew
 
 ```bash
 brew tap kittayawat-aong/burnrate
@@ -38,7 +81,7 @@ brew install --cask burnrate
 
 **First launch — Gatekeeper quarantine**
 
-macOS blocks apps downloaded from the internet. After installing, either:
+macOS may block the app the first time when it was installed with Homebrew or downloaded in a browser. If it does, either:
 
 - Open **System Settings → Privacy & Security** and click **Open Anyway**, or
 - Run in Terminal:
@@ -47,9 +90,9 @@ macOS blocks apps downloaded from the internet. After installing, either:
 xattr -dr com.apple.quarantine /Applications/Burnrate.app
 ```
 
-**Token expired after install?**
+**"Claude Code login expired"?**
 
-If Burnrate shows "Token expired", your Claude Code session may have lapsed. Re-authenticate with:
+Sign in again, and Burnrate picks it up by itself:
 
 ```bash
 claude auth login
@@ -67,7 +110,7 @@ open /Applications/Burnrate.app
 
 On first launch macOS may prompt to allow access to the `Claude Code-credentials` Keychain item — choose **Always Allow**.
 
-> **Note:** App Sandbox is disabled so the app can read Claude Code's Keychain entry and `~/.claude/` logs. No data leaves your machine except the usage API call to `api.anthropic.com`.
+> **Note:** App Sandbox is disabled so the app can read Claude Code's Keychain entry and `~/.claude/` logs. Burnrate has no server of its own. It only asks each AI's own service for your usage: `api.anthropic.com` for Claude, `api.z.ai` for GLM, and the local Codex app for Codex.
 
 ## How it works
 
@@ -76,20 +119,25 @@ On first launch macOS may prompt to allow access to the `Claude Code-credentials
 3. Parses `~/.claude/projects/**/*.jsonl` for today's token counts
 4. Reads `~/.claude.json` for account info (email, plan, etc.)
 5. Starts `codex app-server` locally and reads `account/rateLimits/read` plus `account/read`
+6. Reads the z.ai key saved by opencode (`~/.local/share/opencode/auth.json`, never changed) and asks `api.z.ai` for GLM usage, only when GLM is tracked
 
-Claude and Codex can be enabled independently in **Settings → Display**. Codex authentication remains owned by Codex; Burnrate does not read `~/.codex/auth.json`.
+Choose which AIs to track in **Settings → AI**. Codex authentication remains owned by Codex; Burnrate does not read `~/.codex/auth.json`.
 
 ## Settings
 
-| Tab | Options |
-|-----|---------|
-| General | Launch at login |
-| Display | Enable data sources, choose the menu bar provider, and configure popover rows |
-| Popover | Show account info, weekly usage, token breakdown |
-| Notifications | Enable alerts, set threshold % |
-| Polling | Poll interval (1–30 min) |
-| Webhook | URL, enable/disable, payload preview |
-| Debug | Simulate session / weekly % for UI testing |
+<img src="screenshot/settings-display.png" width="640" alt="Display settings with a live menu bar preview">
+
+<img src="screenshot/settings-alerts.png" width="640" alt="Alert settings with the percentage to warn from">
+
+| Page | Options |
+|------|---------|
+| AI | Which AI to show, and which others to track in the background |
+| Display | What the menu bar and popover include, Wi-Fi / LAN icon, live preview |
+| Alerts | Percentage to warn from, which notifications to send, test notification |
+| General | Launch at login, 24-hour clock, check interval (1–30 min), keep-awake mode |
+| Claude Code | Renew sign-in automatically, Co-Authored-By in commits |
+| Diagnostics | Activity log, simulated usage |
+| About | Version and links |
 
 ## Project layout
 
@@ -101,7 +149,9 @@ Burnrate/
 │   ├── UsageResponse.swift    # defensive parser for /api/oauth/usage
 │   ├── CodexUsage.swift       # Codex usage windows and account
 │   ├── AccountInfo.swift      # ~/.claude.json account fields
-│   └── TokenSummary.swift
+│   ├── GLMUsage.swift         # GLM usage windows
+│   ├── UsagePace.swift        # projects usage at the reset
+│   └── TokenUsage.swift
 ├── Services/
 │   ├── KeychainService.swift  # reads Claude Code-credentials
 │   ├── UsageAPIService.swift  # OAuth usage endpoint
@@ -109,42 +159,29 @@ Burnrate/
 │   ├── CodexUsageCache.swift  # last-known-good Codex snapshot
 │   ├── AccountService.swift   # parses ~/.claude.json
 │   ├── JournalService.swift   # parses ~/.claude/projects/**/*.jsonl
+│   ├── GLMUsageService.swift  # z.ai usage
+│   ├── NetworkMonitorService.swift
+│   ├── NetworkSpeedMonitor.swift
 │   ├── NotificationService.swift
-│   ├── WebhookService.swift    # POST usage payload to configurable URL
 │   └── UsageCache.swift       # UserDefaults persistence
+├── MenuBar/                   # status item drawing, popovers, Wi-Fi / LAN icon
 ├── ViewModels/
 │   ├── UsageViewModel.swift
+│   ├── ProviderUsage.swift    # one shape for every AI
 │   └── AppSettings.swift
 ├── Views/
 │   ├── UsagePopover.swift
+│   ├── Network/
 │   └── SettingsView.swift
 └── Utilities/
-    ├── TimeFormatter.swift
-    └── UsageColor.swift
+    ├── Theme.swift            # colors and icons
+    ├── PaceText.swift
+    └── TimeFormatter.swift
 ```
-
-## Webhook payload
-
-When enabled, Burnrate sends a `POST` with `Content-Type: application/json` after every successful fetch. Timestamp is UTC+0.
-
-```json
-{
-  "timestamp": "2026-06-30T00:40:00Z",
-  "session": { "utilization": 87.0, "resets_at": "2026-06-30T02:00:00Z" },
-  "weekly":  { "utilization": 21.0, "resets_at": "2026-07-03T05:00:00Z" },
-  "tokens":  {
-    "input": 79, "output": 17950,
-    "cache_write": 152315, "cache_read": 2192857,
-    "total": 2363201
-  }
-}
-```
-
-Compatible with Make, n8n, Zapier, or any HTTP endpoint. The current webhook payload contains Claude usage and Claude journal tokens.
 
 ## Notes
 
-- The `/api/oauth/usage` endpoint is undocumented and may change without notice; the response parser is intentionally defensive about field names.
+- The `/api/oauth/usage` endpoint and the z.ai usage endpoints are undocumented and may change without notice; the parsers are intentionally defensive about field names.
 - App Sandbox must be disabled to access another app's Keychain item and `~/.claude/` — this means the app is not App Store distributable as-is.
 
 ## License

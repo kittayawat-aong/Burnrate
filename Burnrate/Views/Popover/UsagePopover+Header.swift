@@ -1,84 +1,54 @@
 import SwiftUI
 
-/// Title bar and the optional "Account" section shown under it.
+/// Title, when the values were last updated, and the refresh/settings buttons.
 extension UsagePopover {
     var header: some View {
-        HStack {
-            Image(systemName: "flame.fill")
-                .foregroundColor(.orange)
+        HStack(spacing: 8) {
+            logo
             Text("Burnrate")
-                .font(.headline)
-            Spacer()
-            if viewModel.isAnyLoading {
-                ProgressView()
-                    .scaleEffect(0.6)
-                    .frame(width: 16, height: 16)
+                .font(.system(size: 15, weight: .semibold))
+            Spacer(minLength: 0)
+            Text(updatedText)
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(Theme.secondaryText)
+                .help(nextUpdateText)
+            HStack(spacing: 2) {
+                refreshButton
+                IconButton(icon: .settings, label: "Settings", action: onOpenSettings)
             }
         }
     }
 
-    func accountSection(_ account: AccountInfo) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Image(systemName: "person.crop.circle")
-                    .foregroundColor(.secondary)
-                Text("Account")
-                    .font(.subheadline.weight(.medium))
-            }
+    private var logo: some View {
+        ZStack {
+            GaugeArc(fraction: 1, lineWidth: 4)
+                .stroke(Theme.track, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            GaugeArc(fraction: 0.62, lineWidth: 4)
+                .stroke(Theme.color(for: .claude), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        }
+        .frame(width: 22, height: 22)
+        .accessibilityHidden(true)
+    }
 
-            ForEach(account.displayRows, id: \.label) { row in
-                HStack(alignment: .top, spacing: 8) {
-                    Text(row.label)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Spacer(minLength: 8)
-                    Text(row.value)
-                        .font(.caption)
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
+    @ViewBuilder
+    private var refreshButton: some View {
+        if viewModel.isAnyLoading {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 28, height: 28)
+        } else {
+            IconButton(icon: .refresh, label: "Refresh now", action: onRefresh)
         }
     }
 
-    func providerHeader(_ title: String, symbol: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .foregroundColor(color)
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-        }
+    private var updatedText: String {
+        guard let updated = usage.lastUpdated else { return "Not updated" }
+        return "Updated \(clock(updated))"
     }
 
-    func codexAccountSection(_ account: CodexAccountInfo) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            ForEach(account.displayRows, id: \.label) { row in
-                HStack(alignment: .top, spacing: 8) {
-                    Text(row.label)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Spacer(minLength: 8)
-                    Text(row.value)
-                        .font(.caption)
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-        }
-    }
-
-    func glmPlanSection(_ plan: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 8) {
-                Text("Plan")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Spacer(minLength: 8)
-                Text(plan.capitalized)
-                    .font(.caption)
-            }
-        }
+    private var nextUpdateText: String {
+        guard let next = viewModel.nextUpdate else { return "No update scheduled" }
+        return "Next update at \(clock(next)), in \(TimeFormatter.countdownWithSeconds(to: next))"
     }
 }

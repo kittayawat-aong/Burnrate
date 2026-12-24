@@ -6,7 +6,7 @@ import UserNotifications
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
-    private let popover = NSPopover()
+    private var popover: PopoverPresenter?
     private let viewModel = UsageViewModel()
     private let settings = AppSettings.shared
 
@@ -14,11 +14,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var displayTimer: Timer?
     private var popoverTickTimer: Timer?
     private var resetTimer: Timer?
-    private var eventMonitor: Any?
     private var cancellables = Set<AnyCancellable>()
     /// Present only while the network icon style is `.separate`.
     private var networkStatusItem: NetworkStatusItemController?
     private var settingsWindow: NSWindow?
+    /// AIs that were tracked when settings last changed, to notice new ones.
+    private var trackedProviders: Set<MenuBarProvider> = []
 
     /// True while the display is off (manual display sleep, full system
     /// sleep, or a dark wake — which by definition never turns the screen
@@ -45,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         setupStatusItem()
         setupPopover()
-        MQTTService.shared.configure(settings: settings)
+        trackedProviders = settings.trackedProviders
 
         viewModel.onUpdate = { [weak self] in
             self?.updateStatusItem()
@@ -62,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] in
                 DispatchQueue.main.async {
                     self?.updateStatusItem()
-                    MQTTService.shared.configure(settings: self?.settings ?? .shared)
+                    self?.refreshNewlyTrackedProviders()
                 }
             }
             .store(in: &cancellables)
@@ -116,8 +117,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayTimer?.invalidate()
         popoverTickTimer?.invalidate()
         resetTimer?.invalidate()
-        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
-        MQTTService.shared.disconnect()
         CaffeinateService.shared.stop()
         NetworkMonitorService.shared.stop()
     }
@@ -164,7 +163,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = providerIcon()
             button.imagePosition = .imageLeading
             button.imageHugsTitle = true
             button.title = "…"
@@ -173,27 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Provider-specific icon shown before the usage numbers.
-    private func providerIcon() -> NSImage? {
-        let (symbol, color, description): (String, NSColor, String) = switch settings.menuBarProvider {
-        case .claude:
-            ("sparkles", .systemOrange, "Claude usage")
-        case .codex:
-            ("terminal.fill", .systemBlue, "ChatGPT Codex usage")
-        case .glm:
-            ("brain", .systemPurple, "GLM usage")
-        }
-        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-            .applying(.init(paletteColors: [color]))
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)?
-            .withSymbolConfiguration(config)
-        image?.isTemplate = false
-        return image
-    }
-
     private func setupPopover() {
-        popover.behavior = .transient
-        popover.animates = true
         let content = UsagePopover(
             viewModel: viewModel,
             settings: settings,
@@ -201,7 +179,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onOpenSettings: { [weak self] in self?.openSettings() },
             onQuit: { NSApp.terminate(nil) }
         )
-        popover.contentViewController = NSHostingController(rootView: content)
+        popover = PopoverPresenter(
+            content: content,
+            onOpen: { [weak self] in self?.popoverDidOpen() },
+            onClose: { [weak self] in self?.popoverDidClose() }
+        )
     }
 
     // MARK: - Status item rendering
@@ -221,92 +203,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateStatusItem() {
         guard let button = statusItem.button else { return }
-        let compact = isCompactMenuBar
-        let showsCountdown = settings.menuBarShowCountdown && !compact
-        let showsWeekly = settings.menuBarShowWeekly && !compact
-        button.image = providerIcon()
-
-        // A leading space gives the flame icon a little breathing room.
-        let title = NSMutableAttributedString(string: " ")
-
-        if settings.menuBarProvider == .claude,
-           settings.claudeEnabled,
-           let session = viewModel.effectiveSession {
-            // Session: percentage (traffic-light colored) and/or reset countdown.
-            if settings.menuBarShowSession {
-                title.append(segment("\(Int(session.utilization))%", color: UsageColor.nsColor(for: session.utilization)))
-            }
-            if showsCountdown, let resetsAt = session.resetsAt {
-                let prefix = settings.menuBarShowSession ? " · " : ""
-                title.append(segment(prefix + TimeFormatter.compactCountdown(to: resetsAt), color: .secondaryLabelColor))
-            }
-        }
-
-        if settings.menuBarProvider == .claude,
-           settings.claudeEnabled,
-           showsWeekly,
-           let weekly = viewModel.effectiveWeekly {
-            if title.length > 1 { title.append(NSAttributedString(string: "  ")) }
-            title.append(segment("📅", color: .secondaryLabelColor))
-            title.append(segment("\(Int(weekly.utilization))%", color: UsageColor.nsColor(for: weekly.utilization)))
-        }
-
-        if settings.menuBarProvider == .codex,
-           settings.codexEnabled,
-           let codex = viewModel.codexLimits.first(where: { $0.id.hasPrefix("codex-0-") })
-                ?? viewModel.codexLimits.first {
-            if settings.menuBarShowSession {
-                title.append(segment("\(Int(codex.period.utilization))%", color: UsageColor.nsColor(for: codex.period.utilization)))
-            }
-            if showsCountdown, let resetsAt = codex.period.resetsAt {
-                let prefix = settings.menuBarShowSession ? " · " : ""
-                title.append(segment(prefix + TimeFormatter.compactCountdown(to: resetsAt), color: .secondaryLabelColor))
-            }
-        }
-
-        // GLM limits are sorted soonest-reset first, so `first` is the
-        // active session window — same convention as Codex.
-        if settings.menuBarProvider == .glm,
-           settings.glmEnabled,
-           let glm = viewModel.glmLimits.first {
-            if settings.menuBarShowSession {
-                title.append(segment("\(Int(glm.period.utilization))%", color: UsageColor.nsColor(for: glm.period.utilization)))
-            }
-            if showsCountdown, let resetsAt = glm.period.resetsAt {
-                let prefix = settings.menuBarShowSession ? " · " : ""
-                title.append(segment(prefix + TimeFormatter.compactCountdown(to: resetsAt), color: .secondaryLabelColor))
-            }
-        }
-
-        // Nothing to show (no data yet, or all toggles off with no data).
-        if title.length <= 1 {
-            if viewModel.effectiveSession == nil && viewModel.effectiveWeekly == nil && viewModel.codexLimits.isEmpty && viewModel.glmLimits.isEmpty {
-                let hasError = (settings.claudeEnabled && viewModel.errorMessage != nil)
-                    || (settings.codexEnabled && viewModel.codexErrorMessage != nil)
-                    || (settings.glmEnabled && viewModel.glmErrorMessage != nil)
-                let symbol = hasError && !viewModel.isAnyLoading ? "⚠︎" : "…"
-                title.append(segment(symbol, color: .secondaryLabelColor))
-            }
-        }
-
-        // Keep-awake indicator, independent of the selected provider.
-        if CaffeinateService.shared.isActive {
-            title.append(segment(" ☕", color: .labelColor))
-        }
-
-        if settings.networkIconStyle == .inline {
-            title.append(NSAttributedString(string: " "))
-            title.append(networkIconAttachment(for: NetworkMonitorService.shared.connection))
-        }
-
-        button.attributedTitle = title
+        let status = MenuBarStatus(
+            usage: viewModel.usage(for: settings.menuBarProvider),
+            settings: settings,
+            isCompact: isCompactMenuBar,
+            isLoading: viewModel.isAnyLoading,
+            isKeepAwakeOn: CaffeinateService.shared.isActive,
+            connection: NetworkMonitorService.shared.connection
+        )
+        button.image = MenuBarRenderer.gaugeImage(for: status)
+        button.attributedTitle = MenuBarRenderer.title(for: status)
         applyNetworkIconStyle()
         button.toolTip = tooltip()
     }
 
     /// Creates or removes the separate Wi-Fi / LAN menu bar icon to match
-    /// the current setting.
+    /// the current setting, and samples speed only while an icon is shown.
     private func applyNetworkIconStyle() {
+        if settings.networkIconStyle == .off {
+            NetworkSpeedMonitor.shared.stop()
+        } else {
+            NetworkSpeedMonitor.shared.start()
+        }
+
         let wantsSeparate = settings.networkIconStyle == .separate
         if wantsSeparate, networkStatusItem == nil {
             networkStatusItem = NetworkStatusItemController(
@@ -317,26 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             existing.remove()
             networkStatusItem = nil
         }
-    }
-
-    /// Wi-Fi / LAN symbol drawn inline after the usage text. A template image
-    /// takes the menu bar's text color, so it stays legible in light/dark.
-    private func networkIconAttachment(for connection: NetworkConnection) -> NSAttributedString {
-        let image = connection.menuBarImage(pointSize: 12)
-
-        let attachment = NSTextAttachment()
-        attachment.image = image
-        return NSAttributedString(attachment: attachment)
-    }
-
-    private func segment(_ string: String, color: NSColor) -> NSAttributedString {
-        NSAttributedString(
-            string: string,
-            attributes: [
-                .foregroundColor: color,
-                .font: NSFont.menuBarFont(ofSize: 0)
-            ]
-        )
     }
 
     private func tooltip() -> String {
@@ -376,30 +275,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return lines.joined(separator: "\n")
     }
 
-    // MARK: - Popover toggle
+    // MARK: - Popover
 
     @objc private func togglePopover(_ sender: Any?) {
-        if popover.isShown {
-            closePopover()
-        } else {
-            showPopover()
-        }
+        guard let button = statusItem.button else { return }
+        popover?.toggle(from: button)
     }
 
-    private func showPopover() {
-        guard let button = statusItem.button else { return }
+    private func popoverDidOpen() {
         LogService.shared.log(.debug, .ui, "Popover shown")
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-
-        // Let the popover surface over a fullscreen app's Space instead of
-        // just switching to the desktop Space without showing anything.
-        if let window = popover.contentViewController?.view.window {
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.makeKey()
+        // With a separate icon, the network card handles this itself.
+        if settings.networkIconStyle == .inline {
+            NetworkSpeedMonitor.shared.isCardOpen = true
         }
-
         // Tick the popover every second so countdowns update live while open.
         // Added in .common mode so it keeps firing during UI tracking.
+        popoverTickTimer?.invalidate()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.viewModel.tick()
@@ -407,38 +298,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         RunLoop.main.add(timer, forMode: .common)
         popoverTickTimer = timer
-
-        // Close the popover when the user clicks elsewhere.
-        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.closePopover()
-            }
-        }
     }
 
-    private func closePopover() {
-        popover.performClose(nil)
+    private func popoverDidClose() {
+        if settings.networkIconStyle == .inline {
+            NetworkSpeedMonitor.shared.isCardOpen = false
+        }
         popoverTickTimer?.invalidate()
         popoverTickTimer = nil
-        if let eventMonitor {
-            NSEvent.removeMonitor(eventMonitor)
-            self.eventMonitor = nil
-        }
     }
 
     // MARK: - Settings window
 
     private func openSettings() {
         LogService.shared.log(.debug, .ui, "Settings window opened")
-        closePopover()
+        popover?.close()
 
         if settingsWindow == nil {
-            let hosting = NSHostingController(rootView: SettingsView(settings: settings))
+            let hosting = NSHostingController(rootView: SettingsView(settings: settings, viewModel: viewModel))
             let window = NSWindow(contentViewController: hosting)
             window.title = "Burnrate Settings"
             window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
-            window.minSize = NSSize(width: 680, height: 460)
-            window.setContentSize(NSSize(width: 720, height: 500))
+            window.minSize = NSSize(width: 720, height: 520)
+            window.setContentSize(NSSize(width: 760, height: 610))
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
@@ -501,6 +383,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if outcome == .success || codexSucceeded || glmSucceeded {
                 scheduleResetTimer()
             }
+        }
+    }
+
+    /// Fetches an AI as soon as it is switched on, instead of leaving it empty
+    /// until the next poll.
+    private func refreshNewlyTrackedProviders() {
+        let current = settings.trackedProviders
+        let added = current.subtracting(trackedProviders)
+        trackedProviders = current
+
+        for provider in added {
+            LogService.shared.log(.info, .polling, "\(provider.title) is now tracked, fetching its usage")
+            Task { @MainActor in
+                await refresh(provider)
+                scheduleResetTimer()
+            }
+        }
+    }
+
+    private func refresh(_ provider: MenuBarProvider) async {
+        switch provider {
+        case .claude: _ = await viewModel.refresh()
+        case .codex: _ = await viewModel.refreshCodex()
+        case .glm: _ = await viewModel.refreshGLM()
         }
     }
 

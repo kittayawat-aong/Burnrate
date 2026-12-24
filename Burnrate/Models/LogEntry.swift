@@ -14,14 +14,12 @@ enum LogLevel: String, Codable {
 }
 
 enum LogCategory: String, Codable, CaseIterable {
-    case api, keychain, webhook, mqtt, notification, settings, journal, account, polling, ui, glm, caffeinate
+    case api, keychain, notification, settings, journal, account, polling, ui, glm, caffeinate
 
     var label: String {
         switch self {
         case .api: return "API"
         case .keychain: return "Keychain"
-        case .webhook: return "Webhook"
-        case .mqtt: return "MQTT"
         case .glm: return "GLM"
         case .notification: return "Notification"
         case .settings: return "Settings"

@@ -24,6 +24,8 @@ final class UsageViewModel: ObservableObject {
     @Published private(set) var nextUpdate: Date?
     @Published private(set) var errorMessage: String?
     @Published private(set) var isLoading = false
+    /// True when only the user signing in to Claude Code again can fix the error.
+    @Published private(set) var isSignInRequired = false
     @Published private(set) var codexLimits: [CodexUsageLimit] = []
     @Published private(set) var codexAccount: CodexAccountInfo?
     @Published private(set) var codexLastUpdated: Date?
@@ -38,9 +40,6 @@ final class UsageViewModel: ObservableObject {
     @Published private(set) var isGLMLoading = false
 
     var isAnyLoading: Bool { isLoading || isCodexLoading || isGLMLoading }
-    var mostRecentUpdate: Date? {
-        [lastUpdated, codexLastUpdated, glmLastUpdated].compactMap { $0 }.max()
-    }
 
     /// Called after any state change so AppKit (status item) can redraw.
     var onUpdate: (() -> Void)?
@@ -49,8 +48,16 @@ final class UsageViewModel: ObservableObject {
         // Restore the last successful fetch so something shows immediately,
         // even before the first (or a failing) network call.
         if let cached = UsageCache.load() {
-            session = UsagePeriod(utilization: cached.sessionUtilization, resetsAt: cached.sessionResetsAt)
-            weekly = UsagePeriod(utilization: cached.weeklyUtilization, resetsAt: cached.weeklyResetsAt)
+            session = UsagePeriod(
+                utilization: cached.sessionUtilization,
+                resetsAt: cached.sessionResetsAt,
+                duration: UsagePeriod.claudeSessionDuration
+            )
+            weekly = UsagePeriod(
+                utilization: cached.weeklyUtilization,
+                resetsAt: cached.weeklyResetsAt,
+                duration: UsagePeriod.claudeWeeklyDuration
+            )
             lastUpdated = cached.lastUpdated
         }
         if let cached = CodexUsageCache.load() {
@@ -70,17 +77,25 @@ final class UsageViewModel: ObservableObject {
     // MARK: - Display values (apply the debug simulation override if enabled)
 
     var effectiveSession: UsagePeriod? {
-        debugApplied(session, percent: AppSettings.shared.debugSessionPercent)
+        debugApplied(
+            session,
+            percent: AppSettings.shared.debugSessionPercent,
+            duration: UsagePeriod.claudeSessionDuration
+        )
     }
 
     var effectiveWeekly: UsagePeriod? {
-        debugApplied(weekly, percent: AppSettings.shared.debugWeeklyPercent)
+        debugApplied(
+            weekly,
+            percent: AppSettings.shared.debugWeeklyPercent,
+            duration: UsagePeriod.claudeWeeklyDuration
+        )
     }
 
-    private func debugApplied(_ period: UsagePeriod?, percent: Double) -> UsagePeriod? {
+    private func debugApplied(_ period: UsagePeriod?, percent: Double, duration: TimeInterval) -> UsagePeriod? {
         guard AppSettings.shared.debugSimulate else { return period }
         let resets = period?.resetsAt ?? Date().addingTimeInterval(2 * 3600)
-        return UsagePeriod(utilization: percent, resetsAt: resets)
+        return UsagePeriod(utilization: percent, resetsAt: resets, duration: duration)
     }
 
     /// Set by the AppDelegate when it schedules the next poll.
@@ -100,6 +115,7 @@ final class UsageViewModel: ObservableObject {
     private var notifiedWeeklyPeriod: Date?
     private var notifiedCodexPeriods: [String: Date] = [:]
     private var notifiedGLMPeriods: [String: Date] = [:]
+    private let runOutAlerts = RunOutAlertTracker()
 
     // Set when a refresh ends in .tokenExpired: the Keychain item's
     // modification date at that moment. While the item stays unchanged a
@@ -112,6 +128,9 @@ final class UsageViewModel: ObservableObject {
     // Automatic token renewal is attempted at most once per interval, so a
     // failing CLI (offline, logged out) can't be run on every poll.
     private var lastRenewalAttempt: Date?
+    // Set when the CLI says the login itself is past its hard time limit:
+    // renewing is pointless until the user signs in again (Keychain item changes).
+    private var loginNeedsReauth = false
     private static let renewalRetryInterval: TimeInterval = 60 * 60
 
     func refresh() async -> RefreshOutcome {
@@ -126,6 +145,7 @@ final class UsageViewModel: ObservableObject {
                 : "Keychain item changed since token expired — resuming fetches")
             isAwaitingRelogin = false
             expiredItemDate = nil
+            if !itemUnchanged { loginNeedsReauth = false }
         }
 
         LogService.shared.log(.info, .polling, "Refresh started")
@@ -168,7 +188,10 @@ final class UsageViewModel: ObservableObject {
                 }
                 if credentials.isExpired {
                     LogService.shared.log(.warning, .polling, "Token expired \(Self.describeAge(of: credentials.expiresAt)) and the Keychain has nothing newer — skipping fetch until Claude Code refreshes it")
-                    errorMessage = "Claude token expired\nIt refreshes automatically the next time Claude Code runs — Burnrate will pick it up."
+                    errorMessage = loginNeedsReauth
+                        ? "Claude Code login expired\nRun “claude auth login” in Terminal to sign in again — Burnrate will pick it up automatically."
+                        : "Claude token expired\nIt refreshes automatically the next time Claude Code runs — Burnrate will pick it up."
+                    isSignInRequired = loginNeedsReauth
                     isAwaitingRelogin = true
                     expiredItemDate = KeychainService.itemModificationDate()
                     return .tokenExpired
@@ -185,6 +208,7 @@ final class UsageViewModel: ObservableObject {
             scopedLimits = usage.scopedLimits
             lastUpdated = Date()
             errorMessage = nil
+            isSignInRequired = false
 
             UsageCache.save(session: usage.session, weekly: usage.weekly, lastUpdated: lastUpdated!)
             tokenSummary = JournalService.summarize()
@@ -192,30 +216,31 @@ final class UsageViewModel: ObservableObject {
             // Detect period resets (new resetsAt is meaningfully later than the old one).
             if periodDidReset(prev: prevSessionResetsAt, next: usage.session.resetsAt) {
                 notifiedSessionPeriod = nil
-                NotificationService.send(
+                sendResetNotification(
                     title: "Session reset",
                     body: "Your 5-hour Claude session has reset — you're back to 0%."
                 )
             }
             if periodDidReset(prev: prevWeeklyResetsAt, next: usage.weekly.resetsAt) {
                 notifiedWeeklyPeriod = nil
-                NotificationService.send(
+                sendResetNotification(
                     title: "Weekly reset",
                     body: "Your 7-day Claude usage has reset — you're back to 0%."
                 )
             }
 
             runThresholdCheck()
-            WebhookService.send(session: usage.session, weekly: usage.weekly, tokens: tokenSummary)
+            runRunOutCheck(for: .claude)
             LogService.shared.log(.info, .polling, "Refresh succeeded (\(credentialNote) credentials) — session \(Int(usage.session.utilization))%, weekly \(Int(usage.weekly.utilization))%")
             return .success
         } catch UsageAPIError.rateLimited(let retryAfter) {
-            errorMessage = "Rate limited (429) — backing off"
+            errorMessage = "Anthropic is rate limiting requests"
             LogService.shared.log(.warning, .polling, "Refresh rate limited — backing off")
             return .rateLimited(retryAfter: retryAfter)
         } catch UsageAPIError.unauthorized {
             errorMessage = "Claude Code login expired\nRun “claude” in Terminal to log in again — Burnrate will pick up the new session automatically."
             LogService.shared.log(.error, .polling, "Refresh unauthorized — re-login required; pausing fetches until the Keychain item changes")
+            isSignInRequired = true
             isAwaitingRelogin = true
             expiredItemDate = KeychainService.itemModificationDate()
             return .tokenExpired
@@ -248,13 +273,14 @@ final class UsageViewModel: ObservableObject {
             for limit in snapshot.limits {
                 if periodDidReset(prev: previous[limit.id] ?? nil, next: limit.period.resetsAt) {
                     notifiedCodexPeriods[limit.id] = nil
-                    NotificationService.send(
+                    sendResetNotification(
                         title: "Codex usage reset",
                         body: "\(limit.label) has reset — you're back to 0%."
                     )
                 }
             }
             runCodexThresholdCheck()
+            runRunOutCheck(for: .codex)
             LogService.shared.log(.info, .polling, "Codex refresh succeeded — \(snapshot.limits.count) usage window(s)")
             return true
         } catch {
@@ -289,13 +315,14 @@ final class UsageViewModel: ObservableObject {
             for limit in snapshot.limits {
                 if periodDidReset(prev: previous[limit.id] ?? nil, next: limit.period.resetsAt) {
                     notifiedGLMPeriods[limit.id] = nil
-                    NotificationService.send(
+                    sendResetNotification(
                         title: "GLM usage reset",
                         body: "\(limit.label) has reset — you're back to 0%."
                     )
                 }
             }
             runGLMThresholdCheck()
+            runRunOutCheck(for: .glm)
             LogService.shared.log(.info, .polling, "GLM refresh succeeded — \(snapshot.limits.map { "\($0.label) \(Int($0.period.utilization))%" }.joined(separator: ", "))")
             return true
         } catch {
@@ -310,7 +337,7 @@ final class UsageViewModel: ObservableObject {
     }
 
     private var canAttemptRenewal: Bool {
-        guard AppSettings.shared.claudeAutoRenewToken else { return false }
+        guard AppSettings.shared.claudeAutoRenewToken, !loginNeedsReauth else { return false }
         guard let lastRenewalAttempt else { return true }
         return Date().timeIntervalSince(lastRenewalAttempt) >= Self.renewalRetryInterval
     }
@@ -327,6 +354,7 @@ final class UsageViewModel: ObservableObject {
             LogService.shared.log(.info, .polling, "Claude Code renewed the token")
             return true
         } catch {
+            if case ClaudeTokenRenewalError.loginExpired = error { loginNeedsReauth = true }
             LogService.shared.log(.error, .polling, "Token renewal failed: \(error.localizedDescription)")
             return false
         }
@@ -380,6 +408,36 @@ final class UsageViewModel: ObservableObject {
         case (nil, nil): return true
         case let (a?, b?): return abs(a.timeIntervalSince(b)) < 1
         default: return false
+        }
+    }
+
+    // MARK: - Reset and run-out notifications
+
+    private func sendResetNotification(title: String, body: String) {
+        guard AppSettings.shared.notifyOnReset else {
+            LogService.shared.log(.debug, .notification, "\"\(title)\" not sent, reset alerts are off")
+            return
+        }
+        NotificationService.send(title: title, body: body)
+    }
+
+    /// Warns when a window will be used up before it resets. Call only after a
+    /// successful fetch, so every reading counted is a new one.
+    private func runRunOutCheck(for provider: MenuBarProvider) {
+        let settings = AppSettings.shared
+        // The tracker still counts readings while alerts are off, so turning
+        // them on doesn't start from zero.
+        let windows = runOutAlerts.windowsToWarn(in: usage(for: provider))
+        guard settings.notifyRunOutEarly else { return }
+
+        for window in windows {
+            guard let runsOutAt = window.pace?.runsOutAt, let resetsAt = window.period.resetsAt else { continue }
+            let time = TimeFormatter.moment(runsOutAt, use24Hour: settings.use24HourClock)
+            let gap = TimeFormatter.length(resetsAt.timeIntervalSince(runsOutAt))
+            NotificationService.send(
+                title: "\(provider.title) will run out early",
+                body: "\(window.title): \(Int(window.period.utilization))% used. At this rate it runs out around \(time), \(gap) before the reset."
+            )
         }
     }
 

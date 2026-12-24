@@ -211,7 +211,11 @@ struct CodexUsageService {
                     CodexUsageLimit(
                         id: "\(bucketID)-\(position)-\(minutes ?? 0)",
                         label: label,
-                        period: UsagePeriod(utilization: min(max(used, 0), 100), resetsAt: reset)
+                        period: UsagePeriod(
+                            utilization: min(max(used, 0), 100),
+                            resetsAt: reset,
+                            duration: minutes.map { TimeInterval($0) * 60 }
+                        )
                     )
                 )
             }

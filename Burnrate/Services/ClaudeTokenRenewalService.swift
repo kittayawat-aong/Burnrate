@@ -2,11 +2,14 @@ import Foundation
 
 enum ClaudeTokenRenewalError: Error, LocalizedError {
     case cliNotFound
+    /// The login itself has hit its hard time limit; only `claude auth login` fixes it.
+    case loginExpired
     case failed(status: Int32)
 
     var errorDescription: String? {
         switch self {
         case .cliNotFound: return "Claude Code CLI not found"
+        case .loginExpired: return "Claude Code login reached its time limit and must be renewed with `claude auth login`"
         case .failed(let status): return "Claude Code CLI exited with status \(status)"
         }
     }
@@ -39,12 +42,16 @@ enum ClaudeTokenRenewalService {
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (environment["PATH"] ?? "/usr/bin:/bin")
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        // The CLI's output is a few lines at most, so one pipe read after the
+        // process exits can't block it.
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
 
-        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
+        let (status, text): (Int32, String) = try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { @Sendable finished in
-                continuation.resume(returning: finished.terminationStatus)
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                continuation.resume(returning: (finished.terminationStatus, String(decoding: data, as: UTF8.self)))
             }
             do {
                 try process.run()
@@ -59,7 +66,12 @@ enum ClaudeTokenRenewalService {
             }
         }
 
-        guard status == 0 else { throw ClaudeTokenRenewalError.failed(status: status) }
+        guard status == 0 else {
+            if text.contains("cannot be renewed") || text.contains("auth login") {
+                throw ClaudeTokenRenewalError.loginExpired
+            }
+            throw ClaudeTokenRenewalError.failed(status: status)
+        }
     }
 
     private static func findExecutable() -> URL? {

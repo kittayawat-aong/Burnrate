@@ -16,7 +16,7 @@ struct GLMUsageLimit: Identifiable {
         formatter.maximumFractionDigits = 0
         let used = formatter.string(from: NSNumber(value: creditsUsed)) ?? "\(Int(creditsUsed))"
         let total = formatter.string(from: NSNumber(value: creditsTotal)) ?? "\(Int(creditsTotal))"
-        return "\(used) / \(total) credits used"
+        return "\(used) of \(total) credits"
     }
 }
 
