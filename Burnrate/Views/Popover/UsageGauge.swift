@@ -28,7 +28,7 @@ struct GaugeArc: Shape {
     }
 }
 
-/// Short line across the gauge at the point in the window we are at now.
+/// Short line across the gauge where warnings start.
 private struct GaugeTick: Shape {
     let fraction: Double
     let lineWidth: CGFloat
@@ -49,7 +49,7 @@ private struct GaugeTick: Shape {
     }
 }
 
-/// The big gauge: how much is used, and how much of the time has passed.
+/// The big gauge: how much is used, and where warnings start.
 struct UsageGauge: View {
     let window: UsageWindow
     let color: Color
@@ -65,9 +65,7 @@ struct UsageGauge: View {
             if usedFraction > 0 {
                 arc(fraction: usedFraction, color: color)
             }
-            if let elapsed = window.pace?.elapsedFraction {
-                tick(at: elapsed)
-            }
+            tick(at: window.warningThreshold / 100)
             VStack(spacing: 0) {
                 Text("\(Int(window.period.utilization))%")
                     .font(.system(size: 46, weight: .semibold))
@@ -124,11 +122,9 @@ struct UsageHero: View {
             }
             Text(text.headlineDetail)
                 .monospacedDigit()
-            if let elapsed = window.pace?.elapsedFraction {
-                HStack(spacing: 7) {
-                    Capsule().fill(Theme.text).frame(width: 2, height: 11)
-                    Text("\(Int((elapsed * 100).rounded()))% of the time has passed")
-                }
+            HStack(spacing: 7) {
+                Capsule().fill(Theme.text).frame(width: 2, height: 11)
+                Text("Warns from \(Int(window.warningThreshold))%")
             }
         }
         .font(.system(size: 12))

@@ -18,7 +18,7 @@ struct UsageWindowRow: View {
             }
             UsageBar(
                 usedFraction: window.period.utilization / 100,
-                elapsedFraction: window.pace?.elapsedFraction,
+                warningFraction: window.warningThreshold / 100,
                 color: window.isAlarming ? Theme.alarm : Theme.color(for: provider)
             )
             detail
@@ -39,7 +39,7 @@ struct UsageWindowRow: View {
 
 private struct UsageBar: View {
     let usedFraction: Double
-    let elapsedFraction: Double?
+    let warningFraction: Double
     let color: Color
 
     private static let height: CGFloat = 6
@@ -51,9 +51,7 @@ private struct UsageBar: View {
                     .frame(height: Self.height)
                 Capsule().fill(color)
                     .frame(width: geometry.size.width * min(max(usedFraction, 0), 1), height: Self.height)
-                if let elapsedFraction {
-                    tick.offset(x: geometry.size.width * elapsedFraction - 3)
-                }
+                tick.offset(x: geometry.size.width * warningFraction - 3)
             }
             // The tick is taller than the bar, so center both on the row.
             .frame(height: geometry.size.height)

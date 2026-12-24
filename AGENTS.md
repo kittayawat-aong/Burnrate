@@ -28,7 +28,7 @@ open /Applications/Burnrate.app
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 50) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 51) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.14) — user-controlled; do not bump unless asked.
 
 ## Architecture
@@ -76,7 +76,7 @@ Burnrate/
 - **401 handling**: decided by the live `/usage` response, never by locally computed `expiresAt` — cache-sourced credentials may be stale, so `UsageViewModel.refresh()` retries with a live Keychain read before declaring re-login needed. A token past its own `expiresAt` skips the network call entirely.
 - **Polling** (`AppDelegate.poll()`): refreshes enabled providers concurrently, then reschedules — normal interval from settings, or 10-minute backoff on Claude HTTP 429 (honor `Retry-After` when present). Arms a one-shot `resetTimer` for the soonest reset. Polls are skipped while the display is asleep (`CGDisplayIsAsleep`) and run once on wake.
 - **One AI in focus**: `AppSettings.menuBarProvider` drives both the popover and the menu bar. The focused AI is always tracked; change it with `focus(on:)` and tracking with `setTracking(_:for:)`, never by writing the `*Enabled` flags directly. Views read `viewModel.usage(for:)`, not provider-specific fields.
-- **Pace** (`UsagePace`): projects usage at the reset from the rate so far. The rate uses the time of the measurement (`measuredAt`), the elapsed tick uses now. Under 10% elapsed it makes no projection. Pace alone never turns the UI red: the alarm color, the menu bar's "out HH:mm" and run-out alerts all start at `AppSettings.notifyThreshold` ("Warn from" in Alerts).
+- **Pace** (`UsagePace`): projects usage at the reset from the rate so far. The rate uses the time of the measurement (`measuredAt`), not now. Under 10% elapsed it makes no projection. Pace alone never turns the UI red: the alarm color, the menu bar's "out HH:mm" and run-out alerts all start at `AppSettings.notifyThreshold` ("Warn from" in Alerts), which is also where the tick on the gauge and bars sits.
 - **Theme**: all colors are asset catalog sets in `Assets.xcassets/Theme` (light + dark) read through `Theme`; icons are template SVGs in `Assets.xcassets/Icons` read through `ThemeIcon`. Don't hard-code colors.
 - **Codex app server**: `CodexUsageService` keeps stdin open until both async response IDs arrive — app-server treats EOF as shutdown. Burnrate never reads `~/.codex/auth.json`.
 - **Debug simulation**: `AppSettings.debugSimulate` overrides displayed values via `UsageViewModel.effectiveSession`/`effectiveWeekly` — always render through `effective*`, never `session`/`weekly`.

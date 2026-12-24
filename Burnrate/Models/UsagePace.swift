@@ -17,8 +17,6 @@ struct UsagePace {
     }
 
     let verdict: Verdict
-    /// 0–1 share of the window that has passed by now.
-    let elapsedFraction: Double
 
     /// Early in a window a few percent of usage projects to wild numbers, so
     /// no projection is made until this share of the window has passed.
@@ -37,8 +35,6 @@ struct UsagePace {
               resetsAt > now else { return nil }
 
         let start = resetsAt.addingTimeInterval(-duration)
-        elapsedFraction = min(max(now.timeIntervalSince(start) / duration, 0), 1)
-
         let measuredElapsed = measuredAt.timeIntervalSince(start)
         verdict = Self.verdict(
             used: period.utilization,
