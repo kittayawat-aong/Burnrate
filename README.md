@@ -50,7 +50,6 @@ Optional. See your connection, live download and upload speed, the last 60 secon
 - **Keep awake.** Stop the Mac from sleeping for 30 minutes to 4 hours, or until you turn it off.
 - **Always something to show.** The last values stay on screen when you are offline or rate limited, marked as old.
 - **Checks when it matters.** Refreshes when the display wakes and right when a limit resets.
-- **Limit resets.** When usage is high, a button opens Claude's Usage page, where you can see and use your resets.
 - **Updates in the app.** Burnrate looks for a new version once a day. Click **Update** and it installs and reopens by itself.
 - **Light and dark.** Follows your system appearance.
 

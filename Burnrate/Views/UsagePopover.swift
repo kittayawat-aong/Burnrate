@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// SwiftUI content shown inside the NSPopover: one AI at a time, the one in
@@ -20,7 +19,6 @@ struct UsagePopover: View {
             UpdateNotice(updates: .shared)
             notice
             content
-            limitResetLink
             if settings.networkIconStyle == .inline {
                 separated { NetworkSection(network: .shared, speed: .shared) }
             }
@@ -91,23 +89,6 @@ struct UsagePopover: View {
 
     private static func compactNumber(_ value: Int) -> String {
         value.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
-    }
-
-    // MARK: - Limit reset
-
-    /// Anthropic only tells its own apps whether a reset is available, so this
-    /// leads to the page that does. Shown when it is worth a look.
-    @ViewBuilder
-    private var limitResetLink: some View {
-        if usage.provider == .claude, usage.windows.contains(where: \.isAlarming) {
-            HStack(spacing: 8) {
-                Text("Have a limit reset?")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.secondaryText)
-                Spacer(minLength: 0)
-                NoticeButton("Check in Claude") { NSWorkspace.shared.open(ClaudeLinks.usage) }
-            }
-        }
     }
 
     // MARK: - Notice

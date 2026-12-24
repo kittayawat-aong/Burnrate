@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct ClaudeCodePane: View {
@@ -24,17 +23,6 @@ struct ClaudeCodePane: View {
                     SettingLabel(
                         title: "Add Co-Authored-By to commits",
                         detail: "Marks commits made by Claude Code. Saved in ~/.claude/settings.json."
-                    )
-                }
-            }
-
-            Section {
-                LabeledContent {
-                    Button("Open Claude") { NSWorkspace.shared.open(ClaudeLinks.usage) }
-                } label: {
-                    SettingLabel(
-                        title: "Limit resets",
-                        detail: "See whether you have one and use it on Claude's Usage page. Using a reset can't be undone."
                     )
                 }
             }

@@ -28,7 +28,7 @@ open /Applications/Burnrate.app
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 56) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 57) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.16) — user-controlled; do not bump unless asked.
 
 ## Architecture
@@ -78,7 +78,7 @@ Burnrate/
 - **401 handling**: decided by the live `/usage` response, never by locally computed `expiresAt` — cache-sourced credentials may be stale, so `UsageViewModel.refresh()` retries with a live Keychain read before declaring re-login needed. A token past its own `expiresAt` skips the network call entirely.
 - **Polling** (`AppDelegate.poll()`): refreshes enabled providers concurrently, then reschedules — normal interval from settings, or 10-minute backoff on Claude HTTP 429 (honor `Retry-After` when present). Arms a one-shot `resetTimer` for the soonest reset. Polls are skipped while the display is asleep (`CGDisplayIsAsleep`) and run once on wake.
 - **Live Claude usage** (`AppDelegate.claudeCodeDidWork()`): transcript writes trigger a Claude-only fetch, at most once a minute (`LiveRefreshPolicy`, which doubles the gap after a 429 and never fetches inside the back-off). Opening the popover follows the same limit. These fetches skip `JournalService.summarize()`, which is slow, and leave the regular poll's schedule alone.
-- **Limit resets**: `/api/oauth/usage?cedar_ember=1` answers `ineligible_reason: "surface"` to Burnrate, because Anthropic only reports resets to its own apps. So Burnrate links to Claude's Usage page (`ClaudeLinks.usage`). Don't pose as another client to get around it.
+- **Limit resets are not available to Burnrate**: `/api/oauth/usage?cedar_ember=1` answers `ineligible_reason: "surface"`, and Claude Code's headless mode returns nothing either. Don't pose as another client to get around it.
 - **In-app updates** (`UpdateController`, `UpdateService`): checks GitHub once a day, installs only when the user clicks Update. `install.sh` at the repo root is bundled as a resource and run from a temporary copy; it verifies checksum and signature, closes the app (its own parent, hence `pgrep -a`) and opens the new one. Copies in `/Applications` that Homebrew manages get the `brew` command instead.
 - **One AI in focus**: `AppSettings.menuBarProvider` drives both the popover and the menu bar. The focused AI is always tracked; change it with `focus(on:)` and tracking with `setTracking(_:for:)`, never by writing the `*Enabled` flags directly. Views read `viewModel.usage(for:)`, not provider-specific fields.
 - **Pace** (`UsagePace`): projects usage at the reset from the rate so far. The rate uses the time of the measurement (`measuredAt`), not now. Under 10% elapsed it makes no projection. Pace alone never turns the UI red: the alarm color, the menu bar's "out HH:mm" and run-out alerts all start at `AppSettings.notifyThreshold` ("Warn from" in Alerts), which is also where the tick on the gauge and bars sits.
