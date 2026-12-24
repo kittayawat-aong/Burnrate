@@ -17,8 +17,17 @@ final class NetworkSpeedMonitor: ObservableObject {
     /// belong on a graph of the last minute.
     private static let longestGap: TimeInterval = 5
 
-    @Published private(set) var samples: [Sample] = []
-    @Published private(set) var ipAddress: String?
+    // Not @Published: redrawing a closed card every second costs far more than
+    // the sampling itself, so views are only told while the card is open.
+    private(set) var samples: [Sample] = []
+    private(set) var ipAddress: String?
+
+    /// Set while the card is on screen.
+    var isCardOpen = false {
+        didSet {
+            if isCardOpen { objectWillChange.send() }
+        }
+    }
 
     private let network: NetworkMonitorService
     private var timer: Timer?
@@ -38,6 +47,7 @@ final class NetworkSpeedMonitor: ObservableObject {
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.takeSample()
+                self?.notifyOpenCard()
             }
         }
         // Lets macOS group the wake-ups to save power.
@@ -52,6 +62,12 @@ final class NetworkSpeedMonitor: ObservableObject {
         previous = nil
     }
 
+    private func notifyOpenCard() {
+        // Closed is the usual state; the card catches up when it opens.
+        guard isCardOpen else { return }
+        objectWillChange.send()
+    }
+
     private func takeSample() {
         // No interface is the normal offline state, so there is nothing to log.
         guard let name = network.interfaceName,
@@ -61,8 +77,7 @@ final class NetworkSpeedMonitor: ObservableObject {
             previous = nil
             return
         }
-        let address = NetworkMonitorService.ipv4Address(of: name)
-        if address != ipAddress { ipAddress = address }
+        ipAddress = NetworkMonitorService.ipv4Address(of: name)
 
         let now = Date()
         defer { previous = (now, name, counters) }

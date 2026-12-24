@@ -47,7 +47,11 @@ final class NetworkStatusItemController: NSObject {
             onOpenSettings: { [weak self] in self?.openBurnrateSettings() },
             onQuit: onQuit
         )
-        return PopoverPresenter(content: card)
+        return PopoverPresenter(
+            content: card,
+            onOpen: { [weak self] in self?.speed.isCardOpen = true },
+            onClose: { [weak self] in self?.speed.isCardOpen = false }
+        )
     }
 
     @objc private func toggleCard() {
