@@ -38,6 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let maxBackoffInterval: TimeInterval = 60 * 60 // never wait longer than this, however large Retry-After is
     private var isRefreshing = false
 
+    /// Follows Claude Code between regular polls.
+    private var activityMonitor: ClaudeActivityMonitor?
+    private var livePolicy = LiveRefreshPolicy()
+    private var liveTimer: Timer?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         LogService.shared.log(.info, .ui, "App launched (\(AppInfo.version))")
 
@@ -84,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateStatusItem()
         poll() // initial fetch (also schedules the next poll)
         startDisplayTimer()
+        startFollowingClaudeCode()
+        UpdateController.shared.start()
 
         NotificationCenter.default.addObserver(
             self,
@@ -117,6 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayTimer?.invalidate()
         popoverTickTimer?.invalidate()
         resetTimer?.invalidate()
+        liveTimer?.invalidate()
+        activityMonitor?.stop()
+        UpdateController.shared.stop()
         CaffeinateService.shared.stop()
         NetworkMonitorService.shared.stop()
     }
@@ -298,6 +308,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         RunLoop.main.add(timer, forMode: .common)
         popoverTickTimer = timer
+
+        if settings.claudeEnabled, livePolicy.delay() == 0 {
+            refreshClaude()
+        }
     }
 
     private func popoverDidClose() {
@@ -306,6 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popoverTickTimer?.invalidate()
         popoverTickTimer = nil
+        UpdateController.shared.clearUpdatedMessage()
     }
 
     // MARK: - Settings window
@@ -359,6 +374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isRefreshing = true
         Task { @MainActor in
             defer { isRefreshing = false }
+            if settings.claudeEnabled { livePolicy.fetchStarted() }
             let claudeTask = settings.claudeEnabled
                 ? Task { @MainActor in await viewModel.refresh() }
                 : nil
@@ -372,15 +388,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let outcome = await claudeTask?.value ?? .success
             let codexSucceeded = await codexTask?.value ?? false
             let glmSucceeded = await glmTask?.value ?? false
-            let next: TimeInterval
-            if case .rateLimited(let retryAfter) = outcome {
-                next = min(max(retryAfter ?? backoffInterval, backoffInterval), maxBackoffInterval)
-                LogService.shared.log(.warning, .polling, "Backing off to \(Int(next / 60)) minutes after 429")
-            } else {
-                next = normalInterval
-            }
-            scheduleNext(after: next)
+            scheduleNext(after: backOffDelay(after: outcome) ?? normalInterval)
             if outcome == .success || codexSucceeded || glmSucceeded {
+                scheduleResetTimer()
+            }
+        }
+    }
+
+    /// How long to wait after a 429, nil for any other outcome.
+    private func backOffDelay(after outcome: RefreshOutcome) -> TimeInterval? {
+        guard case .rateLimited(let retryAfter) = outcome else { return nil }
+        let delay = min(max(retryAfter ?? backoffInterval, backoffInterval), maxBackoffInterval)
+        livePolicy.wasRateLimited(until: Date().addingTimeInterval(delay), slowest: normalInterval)
+        LogService.shared.log(.warning, .polling, "Backing off to \(Int(delay / 60)) minutes after 429")
+        return delay
+    }
+
+    // MARK: - Live Claude usage
+
+    private func startFollowingClaudeCode() {
+        let monitor = ClaudeActivityMonitor { [weak self] in
+            self?.claudeCodeDidWork()
+        }
+        monitor.start()
+        activityMonitor = monitor
+    }
+
+    /// Fetches now, or as soon as the policy allows. The delayed fetch also
+    /// picks up the last reply after Claude Code goes quiet.
+    private func claudeCodeDidWork() {
+        // Switched off in Settings.
+        guard settings.claudeEnabled, settings.claudeLiveUsage else { return }
+        // A fetch is already on its way.
+        guard liveTimer == nil else { return }
+
+        let timer = Timer(timeInterval: livePolicy.delay(), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.liveTimer = nil
+                self?.refreshClaude()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        liveTimer = timer
+    }
+
+    /// Fetches only Claude, leaving the regular poll's schedule alone.
+    private func refreshClaude() {
+        guard !isRefreshing else {
+            LogService.shared.log(.debug, .polling, "Refresh already in progress, so the live one is skipped")
+            return
+        }
+        guard !isDisplayAsleep, CGDisplayIsAsleep(CGMainDisplayID()) == 0 else {
+            LogService.shared.log(.debug, .polling, "Skipping live refresh, the display is asleep")
+            didSkipPollWhileAsleep = true
+            return
+        }
+        isRefreshing = true
+        livePolicy.fetchStarted()
+        Task { @MainActor in
+            defer { isRefreshing = false }
+            let outcome = await viewModel.refresh(includesTokens: false)
+            if let delay = backOffDelay(after: outcome) {
+                scheduleNext(after: delay)
+            }
+            if outcome == .success {
                 scheduleResetTimer()
             }
         }

@@ -20,6 +20,7 @@ Burnrate shows how much of your limit is used, when it resets, and whether it wi
 - **One AI at a time.** Show Claude, Codex or GLM, and switch at the bottom left of the popover. The others keep updating in the background.
 - **Pace.** See whether you are on pace, or what time the limit runs out if you keep going like this.
 - **Longer windows.** Weekly usage for Claude and Codex, monthly for GLM.
+- **Close to live for Claude.** Usage updates about once a minute while Claude Code is working, and when you open the popover.
 - **Tokens today.** Hover over the total for input, output and cache.
 
 ### Menu bar
@@ -49,6 +50,8 @@ Optional. See your connection, live download and upload speed, the last 60 secon
 - **Keep awake.** Stop the Mac from sleeping for 30 minutes to 4 hours, or until you turn it off.
 - **Always something to show.** The last values stay on screen when you are offline or rate limited, marked as old.
 - **Checks when it matters.** Refreshes when the display wakes and right when a limit resets.
+- **Limit resets.** When usage is high, a button opens Claude's Usage page, where you can see and use your resets.
+- **Updates in the app.** Burnrate looks for a new version once a day. Click **Update** and it installs and reopens by itself.
 - **Light and dark.** Follows your system appearance.
 
 ## Requirements
@@ -67,11 +70,13 @@ Optional. See your connection, live download and upload speed, the last 60 secon
 curl -fsSL https://raw.githubusercontent.com/kittayawat-aong/Burnrate/main/install.sh | bash
 ```
 
-Downloads the latest release, checks its checksum and signature, installs it to `/Applications` and opens it. Run it again to update. Needs a Mac with Apple silicon.
+Downloads the latest release, checks its checksum and signature, installs it to `/Applications` and opens it. From 1.0.16 on, Burnrate updates from inside the app; on older versions, run this again to update. Needs a Mac with Apple silicon.
 
 To install somewhere else, put `BURNRATE_DIR=~/Applications` right before `bash`.
 
 ### Homebrew
+
+To update later, use `brew update && brew upgrade --cask burnrate`.
 
 ```bash
 brew tap kittayawat-aong/burnrate
@@ -110,7 +115,7 @@ open /Applications/Burnrate.app
 
 On first launch macOS may prompt to allow access to the `Claude Code-credentials` Keychain item — choose **Always Allow**.
 
-> **Note:** App Sandbox is disabled so the app can read Claude Code's Keychain entry and `~/.claude/` logs. Burnrate has no server of its own. It only asks each AI's own service for your usage: `api.anthropic.com` for Claude, `api.z.ai` for GLM, and the local Codex app for Codex.
+> **Note:** App Sandbox is disabled so the app can read Claude Code's Keychain entry and `~/.claude/` logs. Burnrate has no server of its own. It only asks each AI's own service for your usage: `api.anthropic.com` for Claude, `api.z.ai` for GLM, and the local Codex app for Codex. It also asks GitHub once a day whether there is a new version, which you can turn off in **Settings → About**.
 
 ## How it works
 

@@ -71,7 +71,7 @@ struct SettingsView: View {
         case .general: GeneralPane(settings: settings)
         case .claudeCode: ClaudeCodePane(settings: settings)
         case .diagnostics: DiagnosticsPane(settings: settings)
-        case .about: AboutPane()
+        case .about: AboutPane(settings: settings)
         }
     }
 

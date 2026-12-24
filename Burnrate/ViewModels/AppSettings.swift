@@ -72,6 +72,8 @@ final class AppSettings: ObservableObject {
     // Notifications
     /// When Claude Code's token expires, run the CLI once to renew it.
     @Published var claudeAutoRenewToken: Bool { didSet { defaults.set(claudeAutoRenewToken, forKey: Keys.claudeAutoRenewToken) } }
+    /// Fetch Claude usage while Claude Code is working, not only on the interval.
+    @Published var claudeLiveUsage: Bool { didSet { defaults.set(claudeLiveUsage, forKey: Keys.claudeLiveUsage) } }
     @Published var notifyEnabled: Bool { didSet { defaults.set(notifyEnabled, forKey: Keys.notifyEnabled) } }
     /// Warn when usage is on course to run out before the window resets.
     @Published var notifyRunOutEarly: Bool { didSet { defaults.set(notifyRunOutEarly, forKey: Keys.notifyRunOutEarly) } }
@@ -80,6 +82,9 @@ final class AppSettings: ObservableObject {
 
     // Polling
     @Published var pollIntervalMinutes: Int { didSet { defaults.set(pollIntervalMinutes, forKey: Keys.pollIntervalMinutes) } }
+
+    // Updates
+    @Published var updateCheckAutomatically: Bool { didSet { defaults.set(updateCheckAutomatically, forKey: Keys.updateCheckAutomatically) } }
 
     // Time format
     @Published var use24HourClock: Bool { didSet { defaults.set(use24HourClock, forKey: Keys.use24HourClock) } }
@@ -124,6 +129,8 @@ final class AppSettings: ObservableObject {
         popoverShowWeekly = bool(Keys.popoverShowWeekly, default: true)
         popoverShowTokens = bool(Keys.popoverShowTokens, default: true)
         claudeAutoRenewToken = bool(Keys.claudeAutoRenewToken, default: true)
+        claudeLiveUsage = bool(Keys.claudeLiveUsage, default: true)
+        updateCheckAutomatically = bool(Keys.updateCheckAutomatically, default: true)
         notifyEnabled = bool(Keys.notifyEnabled, default: true)
         notifyRunOutEarly = bool(Keys.notifyRunOutEarly, default: true)
         notifyOnReset = bool(Keys.notifyOnReset, default: true)
@@ -208,6 +215,8 @@ final class AppSettings: ObservableObject {
         static let popoverShowWeekly = "popoverShowWeekly"
         static let popoverShowTokens = "popoverShowTokens"
         static let claudeAutoRenewToken = "claudeAutoRenewToken"
+        static let claudeLiveUsage = "claudeLiveUsage"
+        static let updateCheckAutomatically = "updateCheckAutomatically"
         static let notifyEnabled = "notifyEnabled"
         static let notifyRunOutEarly = "notifyRunOutEarly"
         static let notifyOnReset = "notifyOnReset"

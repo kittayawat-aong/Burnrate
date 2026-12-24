@@ -133,7 +133,9 @@ final class UsageViewModel: ObservableObject {
     private var loginNeedsReauth = false
     private static let renewalRetryInterval: TimeInterval = 60 * 60
 
-    func refresh() async -> RefreshOutcome {
+    /// - Parameter includesTokens: false for the frequent live refreshes,
+    ///   because adding up today's transcripts can take seconds.
+    func refresh(includesTokens: Bool = true) async -> RefreshOutcome {
         if isAwaitingRelogin {
             let itemUnchanged = Self.sameItemDate(KeychainService.itemModificationDate(), expiredItemDate)
             guard !itemUnchanged || canAttemptRenewal else {
@@ -211,7 +213,9 @@ final class UsageViewModel: ObservableObject {
             isSignInRequired = false
 
             UsageCache.save(session: usage.session, weekly: usage.weekly, lastUpdated: lastUpdated!)
-            tokenSummary = JournalService.summarize()
+            if includesTokens || tokenSummary == nil {
+                tokenSummary = JournalService.summarize()
+            }
 
             // Detect period resets (new resetsAt is meaningfully later than the old one).
             if periodDidReset(prev: prevSessionResetsAt, next: usage.session.resetsAt) {

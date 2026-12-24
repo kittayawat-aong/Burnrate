@@ -14,7 +14,7 @@ enum LogLevel: String, Codable {
 }
 
 enum LogCategory: String, Codable, CaseIterable {
-    case api, keychain, notification, settings, journal, account, polling, ui, glm, caffeinate
+    case api, keychain, notification, settings, journal, account, polling, ui, glm, caffeinate, update
 
     var label: String {
         switch self {
@@ -28,6 +28,7 @@ enum LogCategory: String, Codable, CaseIterable {
         case .polling: return "Polling"
         case .ui: return "UI"
         case .caffeinate: return "Keep Awake"
+        case .update: return "Update"
         }
     }
 }
