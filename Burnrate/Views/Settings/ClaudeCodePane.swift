@@ -7,12 +7,6 @@ struct ClaudeCodePane: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: $settings.claudeLiveUsage) {
-                    SettingLabel(
-                        title: "Follow Claude Code as it works",
-                        detail: "Updates usage about once a minute while Claude Code is replying"
-                    )
-                }
                 Toggle(isOn: $settings.claudeAutoRenewToken) {
                     SettingLabel(
                         title: "Renew sign-in automatically",

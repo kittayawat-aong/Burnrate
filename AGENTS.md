@@ -28,7 +28,7 @@ open /Applications/Burnrate.app
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 57) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 58) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.16) — user-controlled; do not bump unless asked.
 
 ## Architecture
@@ -60,11 +60,10 @@ Burnrate/
 │   ├── LogService.swift         # in-app activity log → os.Logger + ~/Library/Logs/Burnrate/ daily files
 │   ├── NetworkMonitorService.swift # current connection, IP, interface byte counters
 │   ├── NetworkSpeedMonitor.swift # 1 s speed samples for the last minute, while a network icon is shown; views only update while the card or popover is open
-│   ├── ClaudeActivityMonitor.swift # FSEvents on ~/.claude/projects: tells when Claude Code is working
 │   ├── UpdateService.swift      # latest GitHub release, and installing it with the bundled install.sh
 │   ├── NotificationService.swift
 │   └── UsageCache.swift         # UserDefaults persistence of last successful fetch
-├── ViewModels/                  # UsageViewModel (refresh, notifications), ProviderUsage (one shape for every AI), RunOutAlertTracker, LiveRefreshPolicy, UpdateController, AppSettings (UserDefaults-backed singleton)
+├── ViewModels/                  # UsageViewModel (refresh, notifications), ProviderUsage (one shape for every AI), RunOutAlertTracker, UpdateController, AppSettings (UserDefaults-backed singleton)
 ├── Views/
 │   ├── UsagePopover.swift + Popover/   # +Header/+Footer extensions, UsageGauge, UsageWindowRow, PopoverNotice, UpdateNotice
 │   ├── Network/                 # NetworkCard (separate icon), NetworkSection (inside the usage popover when the icon is inline), SpeedGraph
@@ -77,7 +76,6 @@ Burnrate/
 - **Keychain reads** (`KeychainService`): shells out to `/usr/bin/security` instead of in-process `SecItemCopyMatching` — Apple's binary is already in the item's ACL, so the user isn't re-prompted. Cache-first: only live-read when no cached credentials exist. Never consume or write back the refresh token — it's single-use and would invalidate the CLI's copy.
 - **401 handling**: decided by the live `/usage` response, never by locally computed `expiresAt` — cache-sourced credentials may be stale, so `UsageViewModel.refresh()` retries with a live Keychain read before declaring re-login needed. A token past its own `expiresAt` skips the network call entirely.
 - **Polling** (`AppDelegate.poll()`): refreshes enabled providers concurrently, then reschedules — normal interval from settings, or 10-minute backoff on Claude HTTP 429 (honor `Retry-After` when present). Arms a one-shot `resetTimer` for the soonest reset. Polls are skipped while the display is asleep (`CGDisplayIsAsleep`) and run once on wake.
-- **Live Claude usage** (`AppDelegate.claudeCodeDidWork()`): transcript writes trigger a Claude-only fetch, at most once a minute (`LiveRefreshPolicy`, which doubles the gap after a 429 and never fetches inside the back-off). Opening the popover follows the same limit. These fetches skip `JournalService.summarize()`, which is slow, and leave the regular poll's schedule alone.
 - **Limit resets are not available to Burnrate**: `/api/oauth/usage?cedar_ember=1` answers `ineligible_reason: "surface"`, and Claude Code's headless mode returns nothing either. Don't pose as another client to get around it.
 - **In-app updates** (`UpdateController`, `UpdateService`): checks GitHub once a day, installs only when the user clicks Update. `install.sh` at the repo root is bundled as a resource and run from a temporary copy; it verifies checksum and signature, closes the app (its own parent, hence `pgrep -a`) and opens the new one. Copies in `/Applications` that Homebrew manages get the `brew` command instead.
 - **One AI in focus**: `AppSettings.menuBarProvider` drives both the popover and the menu bar. The focused AI is always tracked; change it with `focus(on:)` and tracking with `setTracking(_:for:)`, never by writing the `*Enabled` flags directly. Views read `viewModel.usage(for:)`, not provider-specific fields.
@@ -87,7 +85,7 @@ Burnrate/
 - **Debug simulation**: `AppSettings.debugSimulate` overrides displayed values via `UsageViewModel.effectiveSession`/`effectiveWeekly` — always render through `effective*`, never `session`/`weekly`.
 - **Menu bar provider**: `AppSettings.menuBarProvider` selects exactly one compact status display (Claude, ChatGPT/Codex, or GLM). Never append multiple providers to the status title.
 - **GLM (z.ai)**: `GLMUsageService` borrows the coding-plan API key read-only from `~/.local/share/opencode/auth.json` (provider ids `zai-coding-plan`, `zai`, …; never written back). The monitor API expects the raw key in `Authorization` — no `Bearer` prefix. Limit windows are encoded as `unit` (3 = hours, 6 = months) + `number`; limits are sorted soonest-reset first so `glmLimits.first` is the session window (same convention as Codex). Off by default (`glmEnabled`) since most installs have no opencode z.ai entry.
-- **Run-out alerts** (`RunOutAlertTracker`): sent once every fetch over at least 4 minutes projects a run-out at or above `notifyThreshold`, once per usage period. Reset alerts are gated by `notifyOnReset`.
+- **Run-out alerts** (`RunOutAlertTracker`): sent after two successful fetches in a row project a run-out at or above `notifyThreshold`, once per usage period. Reset alerts are gated by `notifyOnReset`.
 - **Notification dedup**: threshold/reset alerts are keyed by the period's `resetsAt` truncated to the minute (`notifiedSessionPeriod`/`notifiedWeeklyPeriod`) — one alert per usage period regardless of poll frequency.
 - **App Sandbox is disabled** (`ENABLE_APP_SANDBOX = NO`) — required to read Claude Code's Keychain item and `~/.claude/`. Intentional; blocks App Store distribution. Don't re-enable.
 

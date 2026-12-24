@@ -20,7 +20,6 @@ Burnrate shows how much of your limit is used, when it resets, and whether it wi
 - **One AI at a time.** Show Claude, Codex or GLM, and switch at the bottom left of the popover. The others keep updating in the background.
 - **Pace.** See whether you are on pace, or what time the limit runs out if you keep going like this.
 - **Longer windows.** Weekly usage for Claude and Codex, monthly for GLM.
-- **Close to live for Claude.** Usage updates about once a minute while Claude Code is working, and when you open the popover.
 - **Tokens today.** Hover over the total for input, output and cache.
 
 ### Menu bar
