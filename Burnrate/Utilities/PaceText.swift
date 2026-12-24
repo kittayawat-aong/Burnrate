@@ -23,7 +23,7 @@ struct PaceText {
     /// The line under the gauge's verdict.
     var headlineDetail: String {
         guard let resetsAt = window.period.resetsAt else { return "Reset time unknown" }
-        if let credits = window.credits, !window.isAlarming {
+        if let credits = window.credits, !window.endsEarly {
             return "\(credits), resets \(moment(resetsAt))"
         }
 
@@ -42,7 +42,7 @@ struct PaceText {
     /// The single line under a longer window's bar.
     var rowDetail: String {
         guard let resetsAt = window.period.resetsAt else { return "Reset time unknown" }
-        if let credits = window.credits, !window.isAlarming {
+        if let credits = window.credits, !window.endsEarly {
             return "\(credits), resets \(moment(resetsAt))"
         }
 

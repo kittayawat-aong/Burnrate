@@ -8,11 +8,18 @@ struct UsageWindow: Identifiable {
     let pace: UsagePace?
     /// "1,440 of 12,000 credits", for plans that report credits.
     let credits: String?
+    /// Percent used from which the user wants to be warned.
+    let warningThreshold: Double
 
-    var isAlarming: Bool {
-        guard let pace else { return period.utilization >= 100 }
-        return pace.isAlarming
-    }
+    /// True when the UI should switch to its alarm color.
+    var isAlarming: Bool { period.utilization >= warningThreshold }
+
+    /// The limit is used up, or will be before the window resets.
+    var endsEarly: Bool { pace?.endsEarly ?? (period.utilization >= 100) }
+
+    /// Whether the projection itself is a warning. Usage can be high and still
+    /// last until the reset, and early projections are too shaky to warn about.
+    var isRunOutWarning: Bool { isAlarming && endsEarly }
 
     /// "of 5 hours", shown under the gauge's percentage.
     var spanText: String {
@@ -167,7 +174,14 @@ extension UsageViewModel {
         credits: String? = nil
     ) -> UsageWindow {
         let pace = measuredAt.flatMap { UsagePace(period: period, measuredAt: $0) }
-        return UsageWindow(id: id, title: title, period: period, pace: pace, credits: credits)
+        return UsageWindow(
+            id: id,
+            title: title,
+            period: period,
+            pace: pace,
+            credits: credits,
+            warningThreshold: AppSettings.shared.notifyThreshold
+        )
     }
 
     /// "Fable, weekly". The window is left out when the API doesn't name it.

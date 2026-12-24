@@ -116,11 +116,11 @@ struct UsageHero: View {
             UsageGauge(window: window, color: window.isAlarming ? Theme.alarm : Theme.color(for: provider))
             if let verdict = text.verdict {
                 HStack(spacing: 5) {
-                    if window.isAlarming { ThemeIcon.warning.view(size: 14) }
+                    if window.isRunOutWarning { ThemeIcon.warning.view(size: 14) }
                     Text(verdict)
                 }
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(window.isAlarming ? Theme.alarmText : Theme.text)
+                .foregroundStyle(window.isRunOutWarning ? Theme.alarmText : Theme.text)
             }
             Text(text.headlineDetail)
                 .monospacedDigit()

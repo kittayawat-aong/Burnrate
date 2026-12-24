@@ -2,6 +2,7 @@ import Foundation
 
 /// Decides when to warn that a window will run out before it resets.
 ///
+/// Nothing is sent below the usage the user chose to be warned from.
 /// Projections wobble, so a warning needs two readings in a row that agree,
 /// and each usage period is warned about at most once.
 final class RunOutAlertTracker {
@@ -19,7 +20,7 @@ final class RunOutAlertTracker {
     }
 
     private func shouldWarn(about window: UsageWindow, key: String) -> Bool {
-        guard window.pace?.runsOutAt != nil, let resetsAt = window.period.resetsAt else {
+        guard window.isRunOutWarning, window.pace?.runsOutAt != nil, let resetsAt = window.period.resetsAt else {
             consecutiveHits[key] = 0
             return false
         }

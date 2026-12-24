@@ -74,8 +74,8 @@ struct UsagePace {
         return date
     }
 
-    /// True when the UI should switch to its alarm color.
-    var isAlarming: Bool {
+    /// True when the limit is used up, or will be before the window resets.
+    var endsEarly: Bool {
         switch verdict {
         case .limitReached, .runsOut: return true
         case .tooEarly, .tight, .onPace, .plentyLeft: return false

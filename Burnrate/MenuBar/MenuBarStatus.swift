@@ -97,9 +97,9 @@ struct MenuBarStatus {
         "\(Int(window.period.utilization))%"
     }
 
-    /// When the limit runs out if that is before the reset, else time to reset.
+    /// When the limit runs out, once that is worth a warning, else time to reset.
     private static func timeItem(_ window: UsageWindow, use24Hour: Bool) -> Item? {
-        if let runsOutAt = window.pace?.runsOutAt, runsOutAt > Date() {
+        if window.isRunOutWarning, let runsOutAt = window.pace?.runsOutAt, runsOutAt > Date() {
             return .text("out \(TimeFormatter.moment(runsOutAt, use24Hour: use24Hour))", .alarm)
         }
         guard let resetsAt = window.period.resetsAt else { return nil }

@@ -28,12 +28,12 @@ struct UsageWindowRow: View {
 
     private var detail: some View {
         HStack(spacing: 5) {
-            if window.isAlarming { ThemeIcon.warning.view(size: 13) }
+            if window.isRunOutWarning { ThemeIcon.warning.view(size: 13) }
             Text(PaceText(window: window, use24Hour: use24Hour).rowDetail)
                 .monospacedDigit()
         }
-        .font(.system(size: 12, weight: window.isAlarming ? .semibold : .regular))
-        .foregroundStyle(window.isAlarming ? Theme.alarmText : Theme.secondaryText)
+        .font(.system(size: 12, weight: window.isRunOutWarning ? .semibold : .regular))
+        .foregroundStyle(window.isRunOutWarning ? Theme.alarmText : Theme.secondaryText)
     }
 }
 

@@ -87,7 +87,7 @@ Choose which AIs to track in **Settings → AI**. Codex authentication remains o
 |------|---------|
 | AI | Which AI to show, and which others to track in the background |
 | Display | What the menu bar and popover include, Wi-Fi / LAN icon |
-| Alerts | Early run-out, high usage threshold, resets, test notification |
+| Alerts | Usage % to warn from (also turns the display red), early run-out, resets, test notification |
 | General | Launch at login, 24-hour clock, check interval (1–30 min), keep-awake mode |
 | Claude Code | Renew sign-in automatically, Co-Authored-By in commits |
 | Diagnostics | Activity log, simulated usage |
