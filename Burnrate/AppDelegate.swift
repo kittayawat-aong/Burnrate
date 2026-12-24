@@ -218,8 +218,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Creates or removes the separate Wi-Fi / LAN menu bar icon to match
-    /// the current setting.
+    /// the current setting, and samples speed only while an icon is shown.
     private func applyNetworkIconStyle() {
+        if settings.networkIconStyle == .off {
+            NetworkSpeedMonitor.shared.stop()
+        } else {
+            NetworkSpeedMonitor.shared.start()
+        }
+
         let wantsSeparate = settings.networkIconStyle == .separate
         if wantsSeparate, networkStatusItem == nil {
             networkStatusItem = NetworkStatusItemController(
@@ -278,6 +284,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func popoverDidOpen() {
         LogService.shared.log(.debug, .ui, "Popover shown")
+        // With a separate icon, the network card handles this itself.
+        if settings.networkIconStyle == .inline {
+            NetworkSpeedMonitor.shared.isCardOpen = true
+        }
         // Tick the popover every second so countdowns update live while open.
         // Added in .common mode so it keeps firing during UI tracking.
         popoverTickTimer?.invalidate()
@@ -291,6 +301,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func popoverDidClose() {
+        if settings.networkIconStyle == .inline {
+            NetworkSpeedMonitor.shared.isCardOpen = false
+        }
         popoverTickTimer?.invalidate()
         popoverTickTimer = nil
     }

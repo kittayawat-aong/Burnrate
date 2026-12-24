@@ -29,7 +29,7 @@ open /Applications/Burnrate.app
 
 ## Versioning
 
-- `CURRENT_PROJECT_VERSION` (build number, currently 53) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
+- `CURRENT_PROJECT_VERSION` (build number, currently 54) — bump on every commit that changes app code. Appears twice in `project.pbxproj` (Debug + Release); keep in sync.
 - `MARKETING_VERSION` (currently 1.0.14) — user-controlled; do not bump unless asked.
 
 ## Architecture
@@ -60,13 +60,13 @@ Burnrate/
 │   ├── CaffeinateService.swift  # keep-awake via IOKit power assertion (no caffeinate subprocess)
 │   ├── LogService.swift         # in-app activity log → os.Logger + ~/Library/Logs/Burnrate/ daily files
 │   ├── NetworkMonitorService.swift # current connection, IP, interface byte counters
-│   ├── NetworkSpeedMonitor.swift # 1 s speed samples for the last minute, while the separate network icon is shown; views only update while the card is open
+│   ├── NetworkSpeedMonitor.swift # 1 s speed samples for the last minute, while a network icon is shown; views only update while the card or popover is open
 │   ├── NotificationService.swift
 │   └── UsageCache.swift         # UserDefaults persistence of last successful fetch
 ├── ViewModels/                  # UsageViewModel (refresh, notifications), ProviderUsage (one shape for every AI), RunOutAlertTracker, AppSettings (UserDefaults-backed singleton)
 ├── Views/
 │   ├── UsagePopover.swift + Popover/   # +Header/+Footer extensions, UsageGauge, UsageWindowRow, PopoverNotice
-│   ├── Network/                 # NetworkCard, SpeedGraph
+│   ├── Network/                 # NetworkCard (separate icon), NetworkSection (inside the usage popover when the icon is inline), SpeedGraph
 │   └── SettingsView.swift + Settings/  # sidebar window: AI, Display, Alerts, General, Claude Code, Diagnostics, About
 └── Utilities/                   # Theme (colors, icons), PaceText, TimeFormatter, LaunchAtLogin
 ```

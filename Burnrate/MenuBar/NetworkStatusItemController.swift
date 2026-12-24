@@ -2,12 +2,12 @@ import AppKit
 import Combine
 
 /// A separate menu bar icon showing the current connection (Wi-Fi or LAN).
-/// Clicking it opens the network card. Speed is sampled the whole time the
-/// icon is shown, so the card's graph is ready when it opens.
+/// Clicking it opens the network card. `AppDelegate` keeps
+/// the speed sampling running, so the graph is ready when the card opens.
 final class NetworkStatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let network = NetworkMonitorService.shared
-    private let speed: NetworkSpeedMonitor
+    private let speed = NetworkSpeedMonitor.shared
     private let onOpenSettings: () -> Void
     private let onQuit: () -> Void
     private var presenter: PopoverPresenter?
@@ -15,7 +15,6 @@ final class NetworkStatusItemController: NSObject {
 
     init(onOpenSettings: @escaping () -> Void, onQuit: @escaping () -> Void) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.speed = NetworkSpeedMonitor(network: network)
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
         super.init()
@@ -24,7 +23,6 @@ final class NetworkStatusItemController: NSObject {
         statusItem.button?.action = #selector(toggleCard)
         presenter = makePresenter()
         refreshIcon()
-        speed.start()
 
         cancellable = network.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { self?.refreshIcon() }
@@ -34,7 +32,6 @@ final class NetworkStatusItemController: NSObject {
     /// Removes the icon from the menu bar.
     func remove() {
         presenter?.close()
-        speed.stop()
         cancellable = nil
         NSStatusBar.system.removeStatusItem(statusItem)
     }

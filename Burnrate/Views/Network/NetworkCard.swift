@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Details for the current connection: live speed, a one-minute graph, and
@@ -10,8 +9,6 @@ struct NetworkCard: View {
     var onOpenNetworkSettings: () -> Void
     var onOpenSettings: () -> Void
     var onQuit: () -> Void
-
-    @State private var didCopy = false
 
     private var isConnected: Bool { network.connection != .offline }
 
@@ -115,7 +112,7 @@ struct NetworkCard: View {
                 HStack(spacing: 8) {
                     LabeledLine(label: "IP address", value: speed.ipAddress ?? "Unavailable")
                     if let address = speed.ipAddress {
-                        copyButton(address)
+                        CopyButton(value: address, label: "Copy IP address")
                     }
                 }
                 .frame(minHeight: 28)
@@ -124,23 +121,6 @@ struct NetworkCard: View {
             }
             .font(.system(size: 13))
         }
-    }
-
-    private func copyButton(_ address: String) -> some View {
-        Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(address, forType: .string)
-            didCopy = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { didCopy = false }
-        } label: {
-            (didCopy ? ThemeIcon.check : ThemeIcon.copy).view(size: 15)
-                .foregroundStyle(didCopy ? Theme.live : Theme.secondaryText)
-                .frame(width: 26, height: 26)
-                .background(Theme.control, in: RoundedRectangle(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .help(didCopy ? "Copied" : "Copy IP address")
-        .accessibilityLabel(didCopy ? "Copied" : "Copy IP address")
     }
 
     // MARK: - Footer

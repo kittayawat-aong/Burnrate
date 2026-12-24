@@ -18,6 +18,9 @@ struct UsagePopover: View {
             header
             notice
             content
+            if settings.networkIconStyle == .inline {
+                separated { NetworkSection(network: .shared, speed: .shared) }
+            }
             footer
         }
         .padding(.horizontal, 16)

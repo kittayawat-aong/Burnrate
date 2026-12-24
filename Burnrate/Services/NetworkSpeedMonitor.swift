@@ -2,9 +2,11 @@ import Foundation
 import Combine
 
 /// Samples the active interface's byte counters once a second for as long as
-/// the network icon is shown, and keeps the last minute, so the card has a
+/// a network icon is shown, and keeps the last minute, so the card has a
 /// full graph the moment it opens.
 final class NetworkSpeedMonitor: ObservableObject {
+    static let shared = NetworkSpeedMonitor(network: .shared)
+
     struct Sample: Identifiable {
         let id: Int
         let date: Date
@@ -22,7 +24,7 @@ final class NetworkSpeedMonitor: ObservableObject {
     private(set) var samples: [Sample] = []
     private(set) var ipAddress: String?
 
-    /// Set while the card is on screen.
+    /// Set while the network card, or the popover that includes it, is open.
     var isCardOpen = false {
         didSet {
             if isCardOpen { objectWillChange.send() }
@@ -39,7 +41,8 @@ final class NetworkSpeedMonitor: ObservableObject {
     }
 
     func start() {
-        stop()
+        // Already sampling; restarting would throw away the graph.
+        guard timer == nil else { return }
         samples = []
         takeSample()
 

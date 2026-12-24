@@ -21,10 +21,15 @@ struct DisplayPane: View {
                     SettingLabel(title: "Longer window", detail: "Weekly for Claude and Codex, monthly for GLM")
                 }
                 Toggle("Only the percentage on small screens", isOn: $settings.menuBarAutoCompact)
-                Picker("Wi-Fi / LAN icon", selection: $settings.networkIconStyle) {
+                Picker(selection: $settings.networkIconStyle) {
                     ForEach(NetworkIconStyle.allCases) { style in
                         Text(style.title).tag(style)
                     }
+                } label: {
+                    SettingLabel(
+                        title: "Wi-Fi / LAN icon",
+                        detail: "Next to usage adds speed and IP address to the main popover"
+                    )
                 }
             }
 
